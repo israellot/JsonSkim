@@ -14,8 +14,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  coverage:
-    runs-on: ubuntu-24.04
+  measure:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
@@ -24,21 +27,51 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
-      - name: Install coverage tools
-        run: |
-          dotnet tool install coverlet.console --version 6.0.4 --tool-path "$RUNNER_TEMP/tools"
-          dotnet tool install dotnet-reportgenerator-globaltool --version 5.6.0 --tool-path "$RUNNER_TEMP/tools"
+      - name: Install Coverlet
+        run: dotnet tool install coverlet.console --version 6.0.4 --tool-path "$RUNNER_TEMP/tools"
       - name: Measure the runtime and source generator
         run: |
           dotnet build tests/JsonSkim.Tests -c Release
           "$RUNNER_TEMP/tools/coverlet" tests/JsonSkim.Tests/bin/Release/net10.0/JsonSkim.Tests.dll \
             --target dotnet --targetargs 'test tests/JsonSkim.Tests -c Release --no-build' \
             --include '[JsonSkim]*' --include '[JsonSkim.Generator]*' \
-            --format cobertura --output artifacts/coverage/coverage.cobertura.xml
+            --format opencover --output artifacts/coverage/results.xml
+      - name: Use repository-relative source paths on both runners
+        shell: python
+        run: |
+          from pathlib import Path
+          from xml.etree import ElementTree
+          path = Path("artifacts/coverage/results.xml")
+          report = ElementTree.parse(path)
+          for source in report.iter("File"):
+              source.set("fullPath", Path(source.attrib["fullPath"]).resolve().relative_to(Path.cwd().resolve()).as_posix())
+          report.write(path, encoding="utf-8", xml_declaration=True)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: measured-${{ matrix.os }}
+          path: artifacts/coverage/results.xml
+          if-no-files-found: error
+
+  coverage:
+    needs: measure
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: measured-*
+          path: artifacts/coverage
+      - name: Install ReportGenerator
+        run: dotnet tool install dotnet-reportgenerator-globaltool --version 5.6.0 --tool-path "$RUNNER_TEMP/tools"
       - name: Generate HTML report and README badges
         run: |
-          "$RUNNER_TEMP/tools/reportgenerator" -reports:artifacts/coverage/coverage.cobertura.xml \
-            -targetdir:artifacts/coverage-report '-reporttypes:Html;Badges'
+          "$RUNNER_TEMP/tools/reportgenerator" '-reports:artifacts/coverage/*/results.xml' "-sourcedirs:$GITHUB_WORKSPACE" \
+            -targetdir:artifacts/coverage-report '-reporttypes:Html;Badges;JsonSummary'
           cd artifacts/coverage-report
           sed 's/>coverage</>lines</g' badge_shieldsio_linecoverage_blue.svg > lines.svg
           sed 's/>coverage</>branches</g' badge_shieldsio_branchcoverage_blue.svg > branches.svg
@@ -47,6 +80,14 @@ jobs:
           name: coverage-report
           path: artifacts/coverage-report/
           if-no-files-found: error
+
+      - name: Require 95% line and branch coverage in each shipping assembly
+        run: |
+          jq -e '.coverage.assemblies |
+            (map(.name) | sort) == ["JsonSkim", "JsonSkim.Generator"] and
+            all(.[]; .coverablelines > 0 and .totalbranches > 0 and
+              100 * .coveredlines >= 95 * .coverablelines and
+              100 * .coveredbranches >= 95 * .totalbranches)' artifacts/coverage-report/Summary.json
 
   update-badges:
     needs: coverage

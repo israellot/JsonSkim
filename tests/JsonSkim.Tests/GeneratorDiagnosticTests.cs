@@ -6,7 +6,7 @@ using Xunit;
 
 namespace JsonSkim.Tests;
 
-public class GeneratorDiagnosticTests
+public partial class GeneratorDiagnosticTests
 {
     // Use the test host's reference set so the generator sees real framework and JsonSkim symbols.
     private static readonly MetadataReference[] References =
