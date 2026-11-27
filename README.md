@@ -6,26 +6,15 @@
 [![Branch coverage](.github/badges/branches.svg)](https://github.com/israellot/JsonSkim/actions/workflows/coverage.yml?query=branch%3Amain+event%3Apush)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-This is a library that does one thing and one thing only: it parses json into compile time known structures, fast. This is not a general purpose json library, nor it wants to be. 
-
-JsonSkim reads **just the JSON fields your application uses** into a class, struct, or record. For example, a catalog import can read the SKU and sale price of every product while skipping descriptions, images, and reviews. Define the result type and call the generated parser. It validates the entire document without building a JSON DOM.
+JsonSkim generates fast JSON parsers for .NET 10 from the types you define at compile time. For a catalog import, a record with just the SKU and sale price is enough. `Deserialize<T>` reads those fields directly into your record and validates the entire document, including the reviews and images it skips.
 
 On a public Best Buy sample, JsonSkim decoded three fields from 78 products **5.29× as fast as source-generated System.Text.Json** on an Apple M3 Max and **4.92× as fast** on an Intel Xeon 6975P-C. The benchmark reused a result array and measured zero managed bytes allocated by JsonSkim per batch. [Measurements and workloads](benchmarks/PublicFixtures/README.md)
 
+[Try the example](#read-your-first-product) · [Compare performance](#performance-on-utf-8-json) · [Stream an array](#process-an-array-from-a-stream) · [Explore the API](src/JsonSkim/README.md)
+
 ## Read your first product
 
-With the .NET 10 SDK, run these commands in Bash from the repository root. The demo uses a fresh package cache on each run, so the console app loads the JsonSkim package built from this checkout.
-
-```sh
-demo=$(mktemp -d)
-cp global.json "$demo/"
-dotnet pack src/JsonSkim/JsonSkim.csproj -c Release -o "$demo/feed"
-dotnet new console -n Catalog -o "$demo/Catalog" -f net10.0
-cd "$demo/Catalog"
-dotnet add package JsonSkim --version 1.0.0 --source "$demo/feed" --package-directory "$demo/packages"
-```
-
-Replace `Program.cs` with the following code. The generator places `JsonSkimParser` in the app's root namespace, which is `Catalog` for this project.
+Declare a record with the fields you need. The generator discovers `Product` from the call to `Deserialize<Product>` and places the parser in the app’s root namespace, `Catalog`. Registration attributes are optional.
 
 ```csharp
 using Catalog;
@@ -37,7 +26,18 @@ Console.WriteLine(product.Sku); // 4512
 internal readonly record struct Product(int Sku, decimal SalePrice);
 ```
 
-Run `dotnet run --no-restore` to print `4512`. The generator discovers `Product` from the call to `Deserialize<Product>`. Registration attributes are optional.
+To run this example, start in the repository root with Bash and the .NET 10 SDK selected by [global.json](global.json). These commands create the `Catalog` app and install the package built from your checkout into a fresh package cache.
+
+```sh
+demo=$(mktemp -d)
+cp global.json "$demo/"
+dotnet pack src/JsonSkim/JsonSkim.csproj -c Release -o "$demo/feed"
+dotnet new console -n Catalog -o "$demo/Catalog" -f net10.0
+cd "$demo/Catalog"
+dotnet add package JsonSkim --version 1.0.0 --source "$demo/feed" --package-directory "$demo/packages"
+```
+
+Replace `Program.cs` in the new app with the C# example above, then run `dotnet run --no-restore`. It prints `4512`.
 
 ## Performance on UTF-8 JSON
 
@@ -93,4 +93,4 @@ Stream reads are synchronous and leave the stream open. Finishing enumeration va
 - Map nested models, arrays, lists, and string-keyed dictionaries. Records can bind through constructors. Names match case-sensitively, and the last duplicate wins. Use `[JsonPropertyName]` for wire names and `[JsonIgnore]` to omit a member.
 - Models that depend on custom converters, polymorphic type selection, string enum names, or collection interfaces fall outside the supported contract. The [API and model guide](src/JsonSkim/README.md) covers scalar types, constructor selection, required members, and registration for open generic callers.
 
-The [package consumer sample](samples/JsonSkimConsumer/Program.cs) exercises all four parser entry points. Report bugs or request features in [GitHub Issues](https://github.com/israellot/JsonSkim/issues). JsonSkim uses the [MIT license](LICENSE).
+The [package consumer sample](samples/JsonSkimConsumer/Program.cs) exercises all four parser entry points. Report bugs or request features in [GitHub Issues](https://github.com/israellot/JsonSkim/issues). See [how to build, test, and contribute](CONTRIBUTING.md) to work on a change. JsonSkim uses the [MIT license](LICENSE).
