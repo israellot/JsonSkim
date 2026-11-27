@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 
 namespace JsonSkim;
 
-public ref partial struct ProjectionReader
+public ref partial struct JsonSkimReader
 {
     /// <summary>Consumes one JSON value, validating the grammar of any nested arrays and objects.</summary>
     public void SkipValue()

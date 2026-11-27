@@ -92,7 +92,7 @@ public class ProjectionUtf8Tests
             byte[] json = [(byte)'"', .. content, (byte)'"'];
             try
             {
-                var reader = new ProjectionReader(json);
+                var reader = new JsonSkimReader(json);
                 _ = reader.ReadString();
                 reader.Complete();
                 return true;

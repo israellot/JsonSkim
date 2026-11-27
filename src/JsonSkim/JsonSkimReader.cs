@@ -17,7 +17,7 @@ namespace JsonSkim;
 
 /// <summary>UTF-8 cursor used by generated POCO deserializers.</summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
-public ref partial struct ProjectionReader
+public ref partial struct JsonSkimReader
 {
     internal const int StackCheckDepth = 64;
     /// <summary>The default maximum number of nested JSON containers.</summary>
@@ -35,13 +35,13 @@ public ref partial struct ProjectionReader
     private int nextRegion;
 
     /// <summary>Starts reading one UTF-8 JSON value.</summary>
-    public ProjectionReader(ReadOnlySpan<byte> utf8, int maxDepth = DefaultMaxDepth) : this(utf8, maxDepth, 0) { }
+    public JsonSkimReader(ReadOnlySpan<byte> utf8, int maxDepth = DefaultMaxDepth) : this(utf8, maxDepth, 0) { }
 
     /// <summary>Creates a reader for the generated UTF-8 or transcoded UTF-16 entry point.</summary>
-    public static ProjectionReader Create(ReadOnlySpan<byte> utf8, int maxDepth, bool useUtf16Offsets) =>
+    public static JsonSkimReader Create(ReadOnlySpan<byte> utf8, int maxDepth, bool useUtf16Offsets) =>
         new(utf8, maxDepth, 0, useUtf16Offsets);
 
-    internal ProjectionReader(ReadOnlySpan<byte> utf8, int maxDepth, long inputOffset, bool useUtf16Offsets = false)
+    internal JsonSkimReader(ReadOnlySpan<byte> utf8, int maxDepth, long inputOffset, bool useUtf16Offsets = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDepth);
         if (!Utf8Validator.IsValidTailOrFallback(utf8)) throw new JsonException("Invalid UTF-8 input.");

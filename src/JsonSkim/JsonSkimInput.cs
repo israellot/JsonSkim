@@ -7,7 +7,7 @@ namespace JsonSkim;
 
 /// <summary>Temporary UTF-8 storage for a generated UTF-16 entry point.</summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
-public readonly ref struct ProjectionInput
+public readonly ref struct JsonSkimInput
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private readonly byte[]? rented;
@@ -15,7 +15,7 @@ public readonly ref struct ProjectionInput
     public ReadOnlySpan<byte> Bytes { get; }
 
     /// <summary>Encodes the input into the supplied scratch space or a rented array.</summary>
-    public ProjectionInput(ReadOnlySpan<char> json, Span<byte> scratch)
+    public JsonSkimInput(ReadOnlySpan<char> json, Span<byte> scratch)
     {
         try
         {

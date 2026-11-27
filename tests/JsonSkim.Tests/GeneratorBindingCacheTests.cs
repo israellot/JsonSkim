@@ -12,7 +12,7 @@ public partial class GeneratorDiagnosticTests
     public void BindsOnlyChangedClosedReadersAndSharesNestedContracts()
     {
         var bound = new List<string>();
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(new ProjectionGenerator(type => bound.Add(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))));
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new JsonSkimGenerator(type => bound.Add(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))));
         const string source = """
             using JsonSkim;
             [JsonSkimSerializable] internal record First(Child Item);
@@ -71,7 +71,7 @@ public partial class GeneratorDiagnosticTests
         var keys = Keys("old");
         var input = ConsumerCompilation(tree, keys);
         var bound = new List<string>();
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(new ProjectionGenerator(type => bound.Add(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))));
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new JsonSkimGenerator(type => bound.Add(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))));
         driver = driver.RunGenerators(input);
         bound.Clear();
         input = input.ReplaceSyntaxTree(keys, Keys("new"));
@@ -97,7 +97,7 @@ public partial class GeneratorDiagnosticTests
         var registration = Registration("A");
         var input = ConsumerCompilation(models, registration);
         var bound = new List<string>();
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(new ProjectionGenerator(type => bound.Add(type.Name)));
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new JsonSkimGenerator(type => bound.Add(type.Name)));
         driver = driver.RunGenerators(input);
         bound.Clear();
         driver = driver.RunGenerators(input.ReplaceSyntaxTree(registration, Registration("B")));
@@ -143,7 +143,7 @@ public partial class GeneratorDiagnosticTests
             """;
         var input = ConsumerCompilation(CSharpSyntaxTree.ParseText(models));
         var bound = new List<string>();
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(new ProjectionGenerator(type => bound.Add(type.ToDisplayString())));
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new JsonSkimGenerator(type => bound.Add(type.ToDisplayString())));
         driver = driver.RunGenerators(input);
         bound.Clear();
         input = input.AddSyntaxTrees(CSharpSyntaxTree.ParseText("namespace App { public record Child(string Name); }"));
@@ -169,7 +169,7 @@ public partial class GeneratorDiagnosticTests
         var original = Config("Previous, Active");
         var input = ConsumerCompilation(common, original);
         var bound = new List<string>();
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(new ProjectionGenerator(type => bound.Add(type.Name)));
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new JsonSkimGenerator(type => bound.Add(type.Name)));
         driver = driver.RunGenerators(input);
         bound.Clear();
         input = input.ReplaceSyntaxTree(original, Config("Active"));
@@ -203,7 +203,7 @@ public partial class GeneratorDiagnosticTests
         var tree = CSharpSyntaxTree.ParseText(source);
         var input = ConsumerCompilation(tree);
         var bound = new List<string>();
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(new ProjectionGenerator(type => bound.Add(type.Name)));
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new JsonSkimGenerator(type => bound.Add(type.Name)));
         driver = driver.RunGenerators(input);
         bound.Clear();
         input = input.AddSyntaxTrees(CSharpSyntaxTree.ParseText("[JsonSkim.JsonSkimSerializable] public record A { public int Other {get;init;} }"));
@@ -233,7 +233,7 @@ public partial class GeneratorDiagnosticTests
         var input = ConsumerCompilation(CSharpSyntaxTree.ParseText("[assembly: JsonSkim.JsonSkimSerializable(typeof(Item))]"))
             .AddReferences(library);
         var bound = new List<string>();
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(new ProjectionGenerator(type => bound.Add(type.Name)));
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new JsonSkimGenerator(type => bound.Add(type.Name)));
         driver = driver.RunGenerators(input);
         bound.Clear();
         driver = driver.RunGenerators(input.ReplaceReference(library, Library("long")));
@@ -253,7 +253,7 @@ public partial class GeneratorDiagnosticTests
         var tree = CSharpSyntaxTree.ParseText(source);
         var input = ConsumerCompilation(tree);
         var bound = new List<string>();
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(new ProjectionGenerator(type => bound.Add(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))));
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new JsonSkimGenerator(type => bound.Add(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))));
         driver = driver.RunGenerators(input);
         Assert.Empty(driver.GetRunResult().Diagnostics);
         bound.Clear();

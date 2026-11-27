@@ -26,7 +26,7 @@ foreach (string workload in new[] { "Unrelated body", "Unrelated body (calls)", 
     var compilation = CSharpCompilation.Create("Consumer", [models, edited], references,
         new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
     int bindings = 0;
-    GeneratorDriver driver = CSharpGeneratorDriver.Create([new ProjectionGenerator(_ => bindings++).AsSourceGenerator()],
+    GeneratorDriver driver = CSharpGeneratorDriver.Create([new JsonSkimGenerator(_ => bindings++).AsSourceGenerator()],
         driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
     driver = driver.RunGenerators(compilation);
     var elapsed = new List<double>();
