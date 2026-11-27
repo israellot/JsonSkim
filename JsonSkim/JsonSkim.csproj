@@ -4,7 +4,12 @@
     <IsAotCompatible>true</IsAotCompatible>
     <Version>1.0.0</Version>
     <Authors>IsraelLot</Authors>
-    <Description>Project selected JSON fields from UTF-8 bytes, strings, and synchronous streams into .NET types.</Description>
+    <Description>JsonSkim is a C# source generator for selective JSON deserialization on .NET. Read fields from UTF-8 bytes, strings, or synchronous streams into typed models with Native AOT support.</Description>
+    <PackageTags>json;deserialization;source-generator;dotnet;csharp;utf8;native-aot</PackageTags>
+    <PackageProjectUrl>https://github.com/israellot/JsonSkim</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/israellot/JsonSkim</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageIcon>icon.png</PackageIcon>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <DefineConstants>$(DefineConstants);JSONSKIM</DefineConstants>
@@ -14,6 +19,7 @@
     <ProjectReference Include="../generator/IsraelLot.SimdJson.Generator.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <None Include="../generator/bin/$(Configuration)/netstandard2.0/IsraelLot.SimdJson.Generator.dll" Pack="true" PackagePath="analyzers/dotnet/cs/" Visible="false" />
     <None Include="../LICENSE;../THIRD-PARTY-NOTICES" Pack="true" PackagePath="/" />
+    <None Update="icon.png" Pack="true" PackagePath="/" />
     <None Update="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>
