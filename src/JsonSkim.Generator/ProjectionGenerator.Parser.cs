@@ -52,13 +52,14 @@ public sealed partial class ProjectionGenerator
                 name is "Deserialize" or "EnumerateArray" || name.StartsWith("@", StringComparison.Ordinal))
                 throw new ContractException(compilation.Assembly, $"Invalid JsonSkim parser name '{name}'.");
         }
-        string fullName = ns.Length == 0 ? name : ns + "." + name;
+        var (metadataNamespace, declaredNamespace) = NamespaceIdentifiers(compilation, ns);
+        string fullName = ns.Length == 0 ? name : metadataNamespace + "." + name;
         if (compilation.Assembly.GetTypeByMetadataName(fullName) != null)
             throw new ContractException(compilation.Assembly, $"JsonSkim parser name '{fullName}' is already declared.");
 
         // Bind against the proposed facade. This also resolves aliases and using-static imports
         // and keeps unrelated methods named Deserialize<T> out of the generated contract.
-        string header = (ns.Length == 0 ? "" : $"namespace {ns};\n") + $"public static class {name}";
+        string header = (ns.Length == 0 ? "" : $"namespace {declaredNamespace};\n") + $"public static class {name}";
         string stub = header + " { " + string.Join(" ", ParserSignatures().Select(s => s + " => throw null!;")) + " }";
         var options = compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions;
         compilation = compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(stub, options));
@@ -145,6 +146,25 @@ public sealed partial class ProjectionGenerator
             if (!roots.TryGetValue(root, out var sites)) roots.Add(root, sites = new List<Location>());
             sites.Add(location);
         }
+    }
+
+    // MSBuild derives RootNamespace from the project file name, so it can hold characters that
+    // no identifier allows. Use the spelling that `dotnet new` gives such a project.
+    private static (string Metadata, string Declared) NamespaceIdentifiers(Compilation compilation, string ns)
+    {
+        if (ns.Length == 0) return ("", "");
+        var metadata = new List<string>();
+        var declared = new List<string>();
+        foreach (string segment in ns.Split('.'))
+        {
+            string id = new(segment.Select(c => SyntaxFacts.IsIdentifierPartCharacter(c) ? c : '_').ToArray());
+            if (id.Length == 0)
+                throw new ContractException(compilation.Assembly, $"RootNamespace '{ns}' cannot name the namespace of the JsonSkim parser.");
+            if (!SyntaxFacts.IsIdentifierStartCharacter(id[0])) id = "_" + id;
+            metadata.Add(id);
+            declared.Add(SyntaxFacts.GetKeywordKind(id) == SyntaxKind.None ? id : "@" + id);
+        }
+        return (string.Join(".", metadata), string.Join(".", declared));
     }
 
     private static bool IsClosed(ITypeSymbol type) => type switch

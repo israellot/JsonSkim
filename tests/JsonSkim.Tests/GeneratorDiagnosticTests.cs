@@ -2,6 +2,7 @@ using System.Reflection;
 using JsonSkim.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
 using Xunit;
 
 namespace JsonSkim.Tests;
@@ -135,12 +136,61 @@ public partial class GeneratorDiagnosticTests
         Assert.True((bool)consumer.GetMethod("Check")!.Invoke(null, null)!);
     }
 
-    private static (Compilation Compilation, Diagnostic[] Errors) Generate(string source)
+    [Theory]
+    [InlineData("my-app", "my_app")]
+    [InlineData("3dViewer.Core", "_3dViewer.Core")]
+    [InlineData("App.event", "App.@event")]
+    public void RootNamespaceTakenFromAProjectNameBecomesAValidNamespace(string rootNamespace, string expected)
+    {
+        var (compilation, errors) = Generate($$"""
+            namespace {{expected}};
+            public static class Consumer
+            {
+                public static int Read() => JsonSkimParser.Deserialize<int>("42");
+            }
+            """, rootNamespace);
+        Assert.Empty(errors);
+        using var image = new MemoryStream();
+        var result = compilation.Emit(image);
+        Assert.True(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
+        var consumer = Assembly.Load(image.ToArray()).GetType(expected.Replace("@", "") + ".Consumer")!;
+        Assert.Equal(42, consumer.GetMethod("Read")!.Invoke(null, null));
+    }
+
+    [Fact]
+    public void RootNamespaceThatCannotNameANamespaceReportsAContractDiagnostic()
+    {
+        var (_, errors) = Generate("", "App..Core");
+        var error = Assert.Single(errors);
+        Assert.Equal("JSONSKIM001", error.Id);
+        Assert.Contains("RootNamespace 'App..Core'", error.GetMessage());
+    }
+
+    private sealed class BuildProperties(string rootNamespace) : AnalyzerConfigOptionsProvider
+    {
+        private sealed class Options(string? rootNamespace) : AnalyzerConfigOptions
+        {
+            public override bool TryGetValue(string key, out string value)
+            {
+                value = rootNamespace!;
+                return rootNamespace != null && key == "build_property.RootNamespace";
+            }
+        }
+
+        public override AnalyzerConfigOptions GlobalOptions { get; } = new Options(rootNamespace);
+        public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => new Options(null);
+        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => new Options(null);
+    }
+
+    private static (Compilation Compilation, Diagnostic[] Errors) Generate(string source, string? rootNamespace = null)
     {
         var tree = CSharpSyntaxTree.ParseText(source, path: "Consumer.cs");
         var input = CSharpCompilation.Create("DiagnosticsConsumer", [tree], References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(new ProjectionGenerator());
+        GeneratorDriver driver = rootNamespace == null
+            ? CSharpGeneratorDriver.Create(new ProjectionGenerator())
+            : CSharpGeneratorDriver.Create([new ProjectionGenerator().AsSourceGenerator()],
+                optionsProvider: new BuildProperties(rootNamespace));
         driver.RunGeneratorsAndUpdateCompilation(input, out var output, out var diagnostics);
         return (output, diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToArray());
     }

@@ -32,7 +32,7 @@ Use `Deserialize<RequestKey[]>(input)` to materialize an array, or `EnumerateArr
 
 ## Optional registration and parser naming
 
-The default parser lives in the consuming project's root namespace. A closed call such as `JsonSkimParser.Deserialize<RequestKey>(json)` discovers the root automatically. Nested member types are discovered recursively. For an open generic helper such as `Deserialize<T>(json)`, each concrete root must be discovered elsewhere in the project or registered explicitly. An unknown root throws `NotSupportedException` before consuming the stream.
+The default parser lives in the consuming project's root namespace. When `RootNamespace` is not a valid C# namespace, such as the default for a project named `my-app`, JsonSkim replaces each invalid character with `_` and prefixes a leading digit with `_`, giving `my_app`. A closed call such as `JsonSkimParser.Deserialize<RequestKey>(json)` discovers the root automatically. Nested member types are discovered recursively. For an open generic helper such as `Deserialize<T>(json)`, each concrete root must be discovered elsewhere in the project or registered explicitly. An unknown root throws `NotSupportedException` before consuming the stream.
 
 Annotate a model with `[JsonSkimSerializable]` to include it explicitly. Assembly attributes can register closed collections or external types and rename the generated parser.
 
