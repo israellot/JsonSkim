@@ -1,79 +1,56 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Xunit;
 
 namespace JsonSkim.Tests;
 
-public enum WireStatus : ushort { Ok = 200, Failure = 503 }
-public readonly record struct ReadonlyKey([property: JsonPropertyName("code")] WireStatus Status, long Elapsed);
-public sealed record RequestRecord([property: JsonPropertyName("id")] long Id, int Attempts = 3,
-    WireStatus Status = WireStatus.Failure, decimal Cost = 0.25m);
-public sealed class StatusCounts : Dictionary<string, int>
-{
-    internal StatusCounts() : base(StringComparer.OrdinalIgnoreCase) { }
-    public int Label { get; set; } = 99;
-    public new int this[string key] { get => -1; set => throw new InvalidOperationException(); }
-}
-
-public class RequestListBase<T> : List<T>
-{
-    public new void Add(T key) => throw new InvalidOperationException();
-}
-public sealed class RequestList : RequestListBase<ReadonlyKey> { }
-public sealed record CollectionsEnvelope(StatusCounts Counts, RequestList Keys, int[][] Rows);
-
-public class GenericInput<T> where T : struct
-{
-    public required string? Tag { get; init; }
-    [JsonRequired] public int Priority { get; set; }
-    public T Value { get; init; }
-    public int Fallback { get; init; } = 41;
-    [JsonIgnore] public int Ignore { get; init; } = 7;
-}
-public readonly record struct GenericKey<T>(T Value) where T : struct;
-
-public sealed class MixedModel
-{
-    [JsonConstructor]
-    public MixedModel(int id, string name = "unknown") { Id = id; Name = name; }
-    [JsonPropertyName("key")] public int Id { get; }
-    public string Name { get; }
-    public required string? Note { get; init; }
-    private int accumulator;
-    public int Next { get => accumulator; set => accumulator = accumulator * 10 + value; }
-}
-public sealed class Initialized
-{
-    [SetsRequiredMembers] public Initialized() => Label = "from ctor";
-    public required string Label { get; init; }
-    [JsonInclude, JsonRequired] public int Code;
-}
-public sealed record ScalarValues(char Letter, DateOnly Day, TimeOnly Time, TimeSpan Duration, Half Small, Int128 Big, UInt128 Unsigned, byte[] Data);
-
-[JsonSerializable(typeof(ReadonlyKey[]))]
-[JsonSerializable(typeof(RequestRecord))]
-[JsonSerializable(typeof(ScalarValues))]
-internal partial class V1Framework : JsonSerializerContext { }
-
-public class V1ProjectionTests
+public class ModelDeserializationTests
 {
     [Fact]
     public void ReadonlyRecordArrayMatchesFramework()
     {
         var json = """[{"unknown":[1,2],"Elapsed":81,"code":200,"c\u006fde":503},{"code":65000},{}]"""u8;
-        Assert.Equal(JsonSerializer.Deserialize(json, V1Framework.Default.ReadonlyKeyArray), JsonSkimParser.Deserialize<ReadonlyKey[]>(json));
+        Assert.Equal(JsonSerializer.Deserialize(json, ModelJsonContext.Default.ReadonlyKeyArray), JsonSkimParser.Deserialize<ReadonlyKey[]>(json));
+    }
+
+    [Fact]
+    public void NullRecordArrayReturnsNull()
+    {
         Assert.Null(JsonSkimParser.Deserialize<ReadonlyKey[]>("null"u8));
+    }
+
+    [Fact]
+    public void EmptyRecordArrayReturnsAnEmptyArray()
+    {
         Assert.Empty(JsonSkimParser.Deserialize<ReadonlyKey[]>("[]"u8)!);
+    }
+
+    [Fact]
+    public void JaggedArrayReadsNestedElements()
+    {
         Assert.Equal(new[] { 1, 2 }, JsonSkimParser.Deserialize<int[][]>("[[1,2],[]]"u8)![0]);
+    }
+
+    [Fact]
+    public void Base64StringDecodesToBytes()
+    {
         Assert.Equal(new byte[] { 0, 255 }, JsonSkimParser.Deserialize<byte[]>("\"AP8=\""u8));
+    }
+
+    [Fact]
+    public void ClosedGenericStructReadsItsValue()
+    {
         Assert.Equal(19, JsonSkimParser.Deserialize<GenericKey<int>>("""{"Value":19}"""u8).Value);
+    }
+
+    [Fact]
+    public void NestedGenericStructReadsItsInnerValue()
+    {
         Assert.Equal(31, JsonSkimParser.Deserialize<GenericKey<GenericKey<int>>>("""{"Value":{"Value":31}}"""u8).Value.Value);
     }
 
     [Fact]
-    public void ReadonlyRecordProjectionIntoStackStorageAllocatesZeroBytes()
+    public void ReadingReadonlyRecordsIntoStackStorageAllocatesZeroBytes()
     {
         var input = """{"code":503,"x":{"items":[1,2,3]},"Elapsed":81}"""u8;
         Span<ReadonlyKey> keys = stackalloc ReadonlyKey[32];
@@ -86,19 +63,30 @@ public class V1ProjectionTests
     }
 
     [Fact]
-    public void ConstructsExactCollectionTypesAndUsesBaseCollectionContract()
+    public void DerivedDictionaryUsesItsComparerAndBaseIndexer()
     {
-        var json = """{"Counts":{"ok":1,"OK":2,"Label":3},"Keys":[{"code":200,"Elapsed":17}],"Rows":[[3]]}"""u8;
-        var result = JsonSkimParser.Deserialize<CollectionsEnvelope>(json)!;
-        Dictionary<string, int> map = result.Counts;
+        var result = JsonSkimParser.Deserialize<StatusCounts>("""{"ok":1,"OK":2,"Label":3}"""u8)!;
+        Dictionary<string, int> map = result;
         Assert.Equal(2, map.Count);
         Assert.Equal(2, map["ok"]);
         Assert.Equal(3, map["label"]);
-        Assert.Equal(99, result.Counts.Label);
-        Assert.Equal(new ReadonlyKey(WireStatus.Ok, 17), Assert.Single(result.Keys));
+        Assert.Equal(99, result.Label);
+    }
+
+    [Fact]
+    public void DerivedListPopulatesThroughBaseAdd()
+    {
+        var result = JsonSkimParser.Deserialize<RequestList>("""[{"code":200,"Elapsed":17}]"""u8)!;
+        Assert.Equal(new ReadonlyKey(WireStatus.Ok, 17), Assert.Single(result));
+    }
+
+    [Fact]
+    public void NestedCollectionsRetainTheirDeclaredTypes()
+    {
+        var result = JsonSkimParser.Deserialize<CollectionsEnvelope>("""{"Counts":{},"Keys":[],"Rows":[[3]]}"""u8)!;
+        Assert.IsType<StatusCounts>(result.Counts);
+        Assert.IsType<RequestList>(result.Keys);
         Assert.Equal(3, result.Rows[0][0]);
-        Assert.IsType<StatusCounts>(JsonSkimParser.Deserialize<StatusCounts>("{}"u8));
-        Assert.IsType<RequestList>(JsonSkimParser.Deserialize<RequestList>("[]"u8));
     }
 
     [Theory]
@@ -107,7 +95,7 @@ public class V1ProjectionTests
     public void PositionalRecordHonorsConstructorDefaultsAndJsonNames(string text)
     {
         var json = Encoding.UTF8.GetBytes(text);
-        Assert.Equal(JsonSerializer.Deserialize(json, V1Framework.Default.RequestRecord), JsonSkimParser.Deserialize<RequestRecord>(json));
+        Assert.Equal(JsonSerializer.Deserialize(json, ModelJsonContext.Default.RequestRecord), JsonSkimParser.Deserialize<RequestRecord>(json));
     }
 
     [Fact]
@@ -118,37 +106,109 @@ public class V1ProjectionTests
         Assert.Equal("unknown", value.Name);
         Assert.Equal(13, value.Next);
         Assert.Null(value.Note);
+    }
+
+    [Fact]
+    public void MissingRequiredInitPropertyThrows()
+    {
         Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<MixedModel>("""{"key":4}"""u8));
     }
 
     [Fact]
-    public void RequiredPresenceIncludesNullAndInitDefaultsSurviveMissingInput()
+    public void ExplicitNullSatisfiesARequiredReferenceMember()
     {
-        var value = JsonSkimParser.Deserialize<GenericInput<long>>("""{"Tag":null,"Priority":0,"Value":9,"Ignore":2}"""u8)!;
+        var value = JsonSkimParser.Deserialize<GenericInput<long>>("""{"Tag":null,"Priority":0,"Value":9}"""u8)!;
         Assert.Null(value.Tag);
         Assert.Equal(9, value.Value);
+    }
+
+    [Fact]
+    public void AbsentInitOnlyMemberKeepsItsInitializer()
+    {
+        var value = JsonSkimParser.Deserialize<GenericInput<long>>("""{"Tag":"ok","Priority":1}"""u8)!;
         Assert.Equal(41, value.Fallback);
+    }
+
+    [Fact]
+    public void IgnoredInitOnlyMemberKeepsItsInitializer()
+    {
+        var value = JsonSkimParser.Deserialize<GenericInput<long>>("""{"Tag":"ok","Priority":1,"Ignore":2}"""u8)!;
         Assert.Equal(7, value.Ignore);
+    }
+
+    [Fact]
+    public void DuplicateKeysCannotSupplyAMissingRequiredField()
+    {
         Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<GenericInput<long>>("""{"Tag":null,"Tag":"x"}"""u8));
+    }
+
+    [Fact]
+    public void MissingRequiredPropertyThrows()
+    {
         Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<GenericInput<long>>("""{"Priority":0}"""u8));
+    }
+
+    [Fact]
+    public void ConstructorCanSupplyARequiredValue()
+    {
         Assert.Equal("from ctor", JsonSkimParser.Deserialize<Initialized>("""{"Code":1}"""u8)!.Label);
+    }
+
+    [Fact]
+    public void JsonRequiredFieldMustAppearEvenWithSetsRequiredMembers()
+    {
         Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<Initialized>("{}"u8));
     }
 
     [Fact]
-    public void NumericEnumsDatesAndWideNumbersMatchFramework()
+    public void ScalarRecordMatchesFramework()
     {
         var json = """{"Letter":"\u0061","Day":"2024-02-29","Time":"01:02:03.0000004","Duration":"2.03:04:05","Small":1.5,"Big":-170141183460469231731687303715884105728,"Unsigned":340282366920938463463374607431768211455,"Data":"AAE="}"""u8;
-        var expected = JsonSerializer.Deserialize(json, V1Framework.Default.ScalarValues)!;
+        var expected = JsonSerializer.Deserialize(json, ModelJsonContext.Default.ScalarValues)!;
         var actual = JsonSkimParser.Deserialize<ScalarValues>(json)!;
         Assert.Equal(expected.Data, actual.Data);
         Assert.Equal(expected with { Data = actual.Data }, actual);
+    }
+
+    [Fact]
+    public void NullableEnumAcceptsNull()
+    {
         Assert.Null(JsonSkimParser.Deserialize<WireStatus?>("null"u8));
+    }
+
+    [Fact]
+    public void NumericEnumReadsItsUnderlyingValue()
+    {
         Assert.Equal(WireStatus.Failure, JsonSkimParser.Deserialize<WireStatus?>("503"u8));
+    }
+
+    [Fact]
+    public void EnumRejectsUnderlyingOverflow()
+    {
         Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<WireStatus?>("65536"u8));
+    }
+
+    [Fact]
+    public void NumericEnumRejectsStringName()
+    {
         Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<WireStatus?>("\"Ok\""u8));
+    }
+
+    [Fact]
+    public void InvalidCalendarDateThrows()
+    {
         Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<DateOnly>("\"2024-02-30\""u8));
+    }
+
+    [Fact]
+    public void CharRejectsMultipleCharacters()
+    {
         Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<char>("\"ab\""u8));
+    }
+
+    [Fact]
+    public void UInt128RejectsOverflow()
+    {
         Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<UInt128>("340282366920938463463374607431768211456"u8));
     }
 }

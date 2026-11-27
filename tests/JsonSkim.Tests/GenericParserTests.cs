@@ -1,15 +1,9 @@
 using System.Text;
 using System.Text.Json;
-using JsonSkim;
 using Xunit;
 using ParserAlias = JsonSkim.Tests.JsonSkimParser;
 
-[assembly: JsonSkimSerializable(typeof(List<DateOnly>))]
-
 namespace JsonSkim.Tests;
-
-[JsonSkimSerializable]
-internal sealed record RegisteredModel(int Value);
 
 public class GenericParserTests
 {
