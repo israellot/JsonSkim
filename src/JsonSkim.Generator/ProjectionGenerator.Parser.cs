@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -114,6 +115,30 @@ public sealed partial class ProjectionGenerator
         catch (ContractException error) { return new ParserFacade(compilation, null, "", error.At(error.Location)); }
     }
 
+    private static string NamespaceIdentifier(string segment)
+    {
+        // ValueText is the name Roslyn uses for an identifier in metadata. It
+        // removes a verbatim prefix, decodes Unicode escapes and omits formatting characters.
+        var token = SyntaxFactory.ParseToken(segment);
+        if (token.IsKind(SyntaxKind.IdentifierToken) && !token.ContainsDiagnostics && token.Text == segment)
+            return token.ValueText;
+
+        // MSBuild can also supply a project name that is not a C# token.
+        var name = new StringBuilder(segment.Length);
+        for (int i = segment.StartsWith("@", StringComparison.Ordinal) ? 1 : 0; i < segment.Length; i++)
+        {
+            char c = segment[i];
+            var category = CharUnicodeInfo.GetUnicodeCategory(segment, i);
+            if (char.IsSurrogatePair(segment, i)) i++;
+            if (category == UnicodeCategory.Format) continue;
+
+            char part = SyntaxFacts.IsIdentifierPartCharacter(c) ? c : '_';
+            if (name.Length == 0 && !SyntaxFacts.IsIdentifierStartCharacter(part)) name.Append('_');
+            name.Append(part);
+        }
+        return name.ToString();
+    }
+
     private static ParserFacade DeclareFacade(Compilation compilation, string ns)
     {
         string name = "JsonSkimParser";
@@ -135,12 +160,9 @@ public sealed partial class ProjectionGenerator
             var segments = ns.Split('.');
             for (int i = 0; i < segments.Length; i++)
             {
-                var segment = segments[i];
-                if (segment.StartsWith("@", StringComparison.Ordinal)) segment = segment.Substring(1);
-                if (segment.Length == 0 || !SyntaxFacts.IsIdentifierStartCharacter(segment[0]) ||
-                    !segment.Skip(1).All(SyntaxFacts.IsIdentifierPartCharacter))
+                segments[i] = NamespaceIdentifier(segments[i]);
+                if (segments[i].Length == 0)
                     throw new ContractException(compilation.Assembly, Rules.InvalidNamespace, ns);
-                segments[i] = segment;
             }
             ns = string.Join(".", segments);
             namespaceDeclaration = "namespace @" + string.Join(".@", segments) + ";\n";

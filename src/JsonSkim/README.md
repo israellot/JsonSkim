@@ -34,6 +34,8 @@ Use `Deserialize<RequestKey[]>(input)` to materialize an array, or `EnumerateArr
 
 The generator emits an internal parser in the consuming project's root namespace. Libraries can expose a public method that calls their parser. A closed call such as `JsonSkimParser.Deserialize<RequestKey>(json)` discovers the root automatically. Nested member types are discovered recursively. For an open generic helper such as `Deserialize<T>(json)`, each concrete root must be discovered elsewhere in the project or registered explicitly. An unknown root throws `NotSupportedException` before consuming the stream.
 
+MSBuild defaults `RootNamespace` to the project name. For a project named `3d-viewer.Core`, JsonSkim generates the parser in `_3d_viewer.Core`. It replaces invalid identifier characters with underscores and prefixes a leading digit with an underscore. Keyword segments such as `event` and `@event` both map to the C# spelling `@event`. Unicode formatting characters are omitted from the namespace name. An empty segment, as in `App..Core`, reports `JSONSKIM003`.
+
 Annotate a model with `[JsonSkimSerializable]` to include it explicitly. Assembly attributes can register closed collections or external types and rename the generated parser.
 
 ```csharp

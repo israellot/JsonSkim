@@ -201,30 +201,46 @@ public partial class GeneratorDiagnosticTests
     }
 
     [Theory]
-    [InlineData("Acme.event")]
-    [InlineData("Acme.@event")]
-    public void RootNamespaceCanContainAKeyword(string rootNamespace)
+    [InlineData("my-app", "my_app")]
+    [InlineData("3d-viewer.Core", "_3d_viewer.Core")]
+    [InlineData("Acme.event", "Acme.@event")]
+    [InlineData("Acme.@event", "Acme.@event")]
+    [InlineData(@"Acme.@\u0065vent", "Acme.@event")]
+    [InlineData("my-app\u200CCore", "my_appCore")]
+    [InlineData("Acme.ev\u200Cent", "Acme.@event")]
+    [InlineData("Acme.\u200C3D", "Acme._3D")]
+    [InlineData("Café.Δοκιμή", "Café.Δοκιμή")]
+    [InlineData("a-\U000E0001b", "a_b")]
+    public void RootNamespaceBindsTheParserUnderItsCanonicalName(string rootNamespace, string sourceNamespace)
     {
-        const string source = """
-            namespace Acme.@event;
+        var (compilation, errors) = Generate($$"""
+            namespace {{sourceNamespace}};
             internal static class Consumer
             {
                 public static int Read() => JsonSkimParser.Deserialize<int>("42");
             }
-            """;
-        var (compilation, errors) = Generate(source, rootNamespace);
+            """, rootNamespace);
         Assert.Empty(errors);
-        Assert.DoesNotContain(compilation.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Equal(Accessibility.Internal, compilation.GetTypeByMetadataName("Acme.event.JsonSkimParser")!.DeclaredAccessibility);
+        string metadataNamespace = sourceNamespace.Replace("@", "");
+        var parser = compilation.GetTypeByMetadataName(metadataNamespace + ".JsonSkimParser");
+        Assert.Equal(Accessibility.Internal, parser?.DeclaredAccessibility);
+        using var image = new MemoryStream();
+        var result = compilation.Emit(image);
+        Assert.True(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
+        var consumer = Assembly.Load(image.ToArray()).GetType(metadataNamespace + ".Consumer")!;
+        Assert.Equal(42, consumer.GetMethod("Read")!.CreateDelegate<Func<int>>()());
     }
 
-    [Fact]
-    public void InvalidRootNamespaceReportsAContractDiagnostic()
+    [Theory]
+    [InlineData("App..Core")]
+    [InlineData("App.@")]
+    [InlineData("App.\u200C")]
+    public void EmptyNamespaceSegmentReportsAContractDiagnostic(string rootNamespace)
     {
-        var (_, errors) = Generate("public class Model { }", "Acme.bad-name");
+        var (_, errors) = Generate("public class Model { }", rootNamespace);
         var error = Assert.Single(errors);
         Assert.Equal("JSONSKIM003", error.Id);
-        Assert.Contains("Acme.bad-name", error.GetMessage());
+        Assert.Contains(rootNamespace, error.GetMessage());
     }
 
     private sealed class BuildOptions(string rootNamespace) : AnalyzerConfigOptionsProvider
