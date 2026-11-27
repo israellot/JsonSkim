@@ -138,6 +138,32 @@ public class GenericParserTests
         Assert.Equal(new int?[] { null, -12, 34 }, ParserAlias.EnumerateArray<int?>(Input("[null,-12,34]")));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8192)]
+    public void StreamScalarErrorsUseAbsoluteUtf8OffsetsAcrossRefills(int chunk)
+    {
+        // The multibyte prefix crosses the reader's 8 KiB buffer. The newline and spaces
+        // before the selected token count toward its byte offset as well.
+        string prefix = "{\"skip\":\"" + new string('é', 4200) + "\",\"Status\":\n   ";
+        byte[] bytes = Encoding.UTF8.GetBytes(prefix + "\"bad\"}");
+        int tokenStart = Encoding.UTF8.GetByteCount(prefix);
+        var spanError = Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<StructKey>(bytes));
+        var streamError = Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<StructKey>(new ShortStream(bytes, chunk)));
+        Assert.Contains($"byte {tokenStart}.", spanError.Message);
+        Assert.Equal(spanError.Message, streamError.Message);
+    }
+
+    [Fact]
+    public void StreamConversionErrorsIncludeLeadingWhitespaceAndTheArrayEnvelope()
+    {
+        const string json = "[ \n  \"bad-date\"]";
+        var spanError = Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<DateOnly[]>(json));
+        var streamError = Assert.Throws<JsonException>(() => JsonSkimParser.EnumerateArray<DateOnly>(Input(json)).ToArray());
+        Assert.Contains("byte 5.", spanError.Message);
+        Assert.Equal(spanError.Message, streamError.Message);
+    }
+
     private sealed class ShortStream(byte[] bytes, int chunk) : Stream
     {
         public int Consumed { get; private set; }

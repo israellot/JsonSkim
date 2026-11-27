@@ -203,13 +203,15 @@ public sealed class StreamProjectionReader
     public ProjectionReader ReadScalar()
     {
         token.ResetWrittenCount();
-        Scalar(capture: true);
-        return new ProjectionReader(token.WrittenSpan);
+        int first = NextToken();
+        long tokenStart = bufferStart + offset;
+        Scalar(first, capture: true);
+        return new ProjectionReader(token.WrittenSpan, maxDepth, tokenStart);
     }
 
-    private void Scalar(bool capture)
+    private void Scalar(int first, bool capture)
     {
-        switch (NextToken())
+        switch (first)
         {
             case '"':
                 if (capture) token.Write("\""u8);
@@ -267,7 +269,7 @@ public sealed class StreamProjectionReader
         int c = NextToken();
         if (c is not ('[' or '{'))
         {
-            Scalar(capture: false);
+            Scalar(c, capture: false);
             return;
         }
         SkipContainer();
@@ -297,7 +299,7 @@ public sealed class StreamProjectionReader
                     continue;
                 }
             }
-            else Scalar(capture: false);
+            else Scalar(c, capture: false);
 
             while (count > 0 && !MoreMembers(closings[count - 1])) count--;
             if (count == 0) return;

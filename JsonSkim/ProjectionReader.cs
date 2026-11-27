@@ -20,6 +20,7 @@ public ref partial struct ProjectionReader
 {
     private readonly ReadOnlySpan<byte> input;
     private readonly int maxDepth;
+    private readonly long inputOffset;
     private int depth;
     private int position;
     private int stringBlockEnd;
@@ -28,10 +29,13 @@ public ref partial struct ProjectionReader
     private int nextRegion;
 
     /// <summary>Starts reading one UTF-8 JSON value.</summary>
-    public ProjectionReader(ReadOnlySpan<byte> utf8, int maxDepth = 64)
+    public ProjectionReader(ReadOnlySpan<byte> utf8, int maxDepth = 64) : this(utf8, maxDepth, 0) { }
+
+    internal ProjectionReader(ReadOnlySpan<byte> utf8, int maxDepth, long inputOffset)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDepth);
         if (!ProjectionUtf8.IsValidTailOrFallback(utf8)) throw new JsonException("Invalid UTF-8 input.");
+        this.inputOffset = inputOffset;
         input = utf8;
         this.maxDepth = maxDepth;
         position = 0;
@@ -41,7 +45,7 @@ public ref partial struct ProjectionReader
 
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private readonly void Fail() => throw new JsonException($"Unexpected JSON at byte {position}.");
+    private readonly void Fail() => throw new JsonException($"Unexpected JSON at byte {inputOffset + position}.");
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void SkipWhitespace()
@@ -410,7 +414,7 @@ public ref partial struct ProjectionReader
         try { return converter.Read(ref token, typeof(T), ScalarOptions)!; }
         catch (Exception error) when (error is FormatException or InvalidOperationException)
         {
-            throw new JsonException($"Invalid {typeof(T).Name} at byte {start}.", error);
+            throw new JsonException($"Invalid {typeof(T).Name} at byte {inputOffset + start}.", error);
         }
     }
 

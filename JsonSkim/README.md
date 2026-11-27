@@ -60,11 +60,11 @@ The following types work at the root, as projected members, and as collection el
 ## Models and validation
 
 - Input is BOM-free JSON. The decoder validates the entire document, including UTF-8 and escapes in ignored values. The default nesting limit is 64. Malformed input, a missing required property, or a value incompatible with the declared type throws `JsonException`.
-- Member names are case-sensitive after unescaping. Use `[JsonPropertyName]` and `[JsonIgnore]` to control the mapping. Public setters and `init` accessors are supported. Use `[JsonInclude]` for fields or accessible non-public members.
-- A later duplicate supplies the final value. C# `required` and `[JsonRequired]` check presence, so an explicit `null` counts for a nullable member. A constructor marked `[SetsRequiredMembers]` satisfies C# required members. Explicit `[JsonRequired]` still checks the input.
+- Member names are case-sensitive after unescaping. Use `[JsonPropertyName]` and `[JsonIgnore]` to control the mapping. Public setters and `init` accessors are supported. Use `[JsonInclude]` for fields or accessible non-public members. Distinct wire names on a base property and its overrides address the same virtual setter. An ignored `new` property leaves the base property available.
+- A later duplicate supplies the final value. C# `required` and `[JsonRequired]` check presence, so an explicit `null` counts for a nullable member. A C# required field needs `[JsonInclude]` unless the selected constructor is marked `[SetsRequiredMembers]`. That constructor satisfies C# required members. Explicit `[JsonRequired]` still checks the input.
 - JsonSkim prefers a public parameterless constructor, or the sole public constructor when parameterized. Use `[JsonConstructor]` to select an accessible constructor. Its parameters bind to CLR member names case-insensitively and must match their types. JSON names can differ. Absent arguments use their optional defaults or the type's default value.
 - An omitted writable or init-only member keeps the value set by its initializer or constructor. This can differ from .NET 10 source-generated System.Text.Json for omitted init-only members. For models combining constructor arguments with other setters, JsonSkim binds the arguments first and applies the setters in JSON order. The span decoder can revisit the object. The forward-only stream decoder defers those setters until the constructor has run.
-- String enum names, collection interfaces, custom converters, polymorphic type selection, and DOM targets are outside the v1 contract. Unsupported model shapes produce generator diagnostics.
+- String enum names, collection interfaces, custom converters, polymorphic type selection, and DOM targets are outside the v1 contract. Unsupported model shapes produce a diagnostic at the call or registration that requested the type. The generator continues to emit decoders for supported roots.
 
 ## Dictionaries and named collections
 

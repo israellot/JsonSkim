@@ -63,21 +63,26 @@ public sealed partial class ProjectionGenerator
         var options = compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions;
         compilation = compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(stub, options));
         var parser = compilation.Assembly.GetTypeByMetadataName(fullName)!;
-        var roots = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+        var roots = new Dictionary<ITypeSymbol, List<Location>>(SymbolEqualityComparer.Default);
         foreach (var attr in compilation.Assembly.GetAttributes().Where(a => a.AttributeClass?.ToDisplayString() == Marker))
         {
-            if (attr.ConstructorArguments.FirstOrDefault().Value is not ITypeSymbol root)
-                throw new ContractException(compilation.Assembly, "An assembly registration requires a closed root type.");
-            AddRoot(root);
+            var location = attr.ApplicationSyntaxReference!.GetSyntax(output.CancellationToken).GetLocation();
+            if (attr.ConstructorArguments.FirstOrDefault().Value is ITypeSymbol root)
+                AddRoot(root, location);
+            else
+                output.ReportDiagnostic(Diagnostic.Create(InvalidContract, location, "An assembly registration requires a closed root type."));
         }
         foreach (var model in models)
         {
             var symbol = compilation.GetSemanticModel(model.SyntaxTree).GetDeclaredSymbol(model)!;
             foreach (var attr in symbol.GetAttributes().Where(a => a.AttributeClass?.ToDisplayString() == Marker))
             {
-                if (attr.ConstructorArguments.Length != 0)
-                    throw new ContractException(symbol, "Annotate the model with [JsonSkimSerializable], or register a closed type on the assembly.");
-                AddRoot(symbol);
+                var location = attr.ApplicationSyntaxReference!.GetSyntax(output.CancellationToken).GetLocation();
+                if (attr.ConstructorArguments.Length == 0)
+                    AddRoot(symbol, location);
+                else
+                    output.ReportDiagnostic(Diagnostic.Create(InvalidContract, location,
+                        "Annotate the model with [JsonSkimSerializable], or register a closed type on the assembly."));
             }
         }
         foreach (var group in calls.GroupBy(call => call.SyntaxTree))
@@ -88,21 +93,57 @@ public sealed partial class ProjectionGenerator
                 output.CancellationToken.ThrowIfCancellationRequested();
                 var binding = semantics.GetSymbolInfo(call);
                 if (!IsParser(binding.Symbol) && !binding.CandidateSymbols.Any(IsParser)) continue;
-                var type = semantics.GetTypeInfo(call.TypeArgumentList.Arguments[0]).Type;
-                if (type != null && IsClosed(type)) AddRoot(type);
+                var argument = call.TypeArgumentList.Arguments[0];
+                var type = semantics.GetTypeInfo(argument).Type;
+                if (type != null && IsClosed(type)) AddRoot(type, argument.GetLocation());
             }
         }
 
-        var emitter = new Emitter(parser, compilation, output.CancellationToken);
-        output.AddSource(name + ".g.cs", SourceText.From(emitter.GenerateParser(header,
-            roots.OrderBy(t => t.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), StringComparer.Ordinal).ToArray()), Encoding.UTF8));
+        var ordered = roots.Keys.OrderBy(t => t.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), StringComparer.Ordinal).ToArray();
+        string source;
+        try
+        {
+            source = Emit(ordered);
+        }
+        catch (ContractException)
+        {
+            // Shared nested readers are emitted once on a successful build. Only on error
+            // isolate the contracts so an invalid dependency cannot suppress unrelated roots.
+            var valid = new List<ITypeSymbol>();
+            foreach (var root in ordered)
+            {
+                output.CancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    Emit([root]);
+                    valid.Add(root);
+                }
+                catch (ContractException error)
+                {
+                    var sites = roots[root];
+                    var related = sites.Skip(1);
+                    if (error.Location is { } declaration) related = related.Append(declaration);
+                    output.ReportDiagnostic(Diagnostic.Create(InvalidContract, sites[0], related.Distinct(), null,
+                        $"Cannot generate a decoder for '{root}'. {error.Message}"));
+                }
+            }
+            source = Emit(valid.ToArray());
+        }
+        output.AddSource(name + ".g.cs", SourceText.From(source, Encoding.UTF8));
+
+        string Emit(ITypeSymbol[] types) => new Emitter(parser, compilation, output.CancellationToken).GenerateParser(header, types);
 
         bool IsParser(ISymbol? symbol) => symbol is IMethodSymbol method &&
             SymbolEqualityComparer.Default.Equals(method.ContainingType, parser);
-        void AddRoot(ITypeSymbol root)
+        void AddRoot(ITypeSymbol root, Location location)
         {
-            if (!IsClosed(root)) throw new ContractException(root, $"JsonSkim registration '{root}' must be a closed type.");
-            roots.Add(root);
+            if (!IsClosed(root))
+            {
+                output.ReportDiagnostic(Diagnostic.Create(InvalidContract, location, $"JsonSkim registration '{root}' must be a closed type."));
+                return;
+            }
+            if (!roots.TryGetValue(root, out var sites)) roots.Add(root, sites = new List<Location>());
+            sites.Add(location);
         }
     }
 
@@ -135,18 +176,18 @@ public sealed partial class ProjectionGenerator
             EmitDispatch(roots, api[1], Chars + " json, int maxDepth", "json, maxDepth", "DecodeText", "T");
             EmitDispatch(roots, api[2], Stream + " utf8, int maxDepth", "utf8, maxDepth", "DecodeDocument", "T");
             EmitDispatch(roots, api[3], Stream + " utf8, int maxDepth", "utf8, maxDepth", "Array", Items);
-            Line("private static global::System.NotSupportedException Unsupported<T>() => new($\"No JsonSkim decoder was generated for {typeof(T)}. Register the type explicitly when using an open generic helper.\");");
+            Line($"private static global::System.NotSupportedException {PrivateName("Unsupported")}<T>() => new($\"No JsonSkim decoder was generated for {{typeof(T)}}. Register the type explicitly when using an open generic helper.\");");
             for (int i = 0; i < roots.Length; i++)
             {
                 var root = roots[i];
                 string type = TypeName(root);
-                Open($"private static {type} DecodeText{i}({Chars} json, int maxDepth)");
+                Open($"private static {type} {PrivateName("DecodeText", i)}({Chars} json, int maxDepth)");
                 Line("global::System.ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDepth);");
                 Line("global::System.Span<byte> scratch = stackalloc byte[512];");
                 Line("using var encoded = new global::JsonSkim.ProjectionInput(json, scratch);");
-                Line($"return Decode{i}(encoded.Bytes, maxDepth);");
+                Line($"return {PrivateName("Decode", i)}(encoded.Bytes, maxDepth);");
                 Close();
-                Open($"private static {TypeName(root)} Decode{i}({Bytes} utf8, int maxDepth)");
+                Open($"private static {TypeName(root)} {PrivateName("Decode", i)}({Bytes} utf8, int maxDepth)");
                 Line($"var reader = new {ReaderType}(utf8, maxDepth);");
                 Line($"var value = {ReadExpression(root, root)};");
                 Line("reader.Complete();");
@@ -156,28 +197,28 @@ public sealed partial class ProjectionGenerator
             EmitReaders();
             streaming = true;
             emittingReader = -1;
-            Line("private delegate void ApplySetter<T>(ref T result);");
+            Line($"private delegate void {PrivateName("ApplySetter")}<T>(ref T result);");
             for (int i = 0; i < roots.Length; i++)
             {
                 string type = TypeName(roots[i]);
-                Open($"private static {type} DecodeDocument{i}({Stream} utf8, int maxDepth)");
+                Open($"private static {type} {PrivateName("DecodeDocument", i)}({Stream} utf8, int maxDepth)");
                 Line($"var reader = new {ReaderType}(utf8, maxDepth);");
-                Line($"var value = DecodeStream{i}(ref reader);");
+                Line($"var value = {PrivateName("DecodeStream", i)}(ref reader);");
                 Line("reader.Complete();");
                 Line("return value;");
                 Close();
-                Open($"private static {type} DecodeStream{i}(ref {ReaderType} reader)");
+                Open($"private static {type} {PrivateName("DecodeStream", i)}(ref {ReaderType} reader)");
                 Line($"return {ReadExpression(roots[i], roots[i])};");
                 Close();
                 string items = $"global::System.Collections.Generic.IEnumerable<{type}>";
-                Open($"private static {items} Array{i}({Stream} utf8, int maxDepth)");
+                Open($"private static {items} {PrivateName("Array", i)}({Stream} utf8, int maxDepth)");
                 Line($"return Elements(new {ReaderType}(utf8, maxDepth));");
                 Open($"static {items} Elements({ReaderType} reader)");
                 Line("reader.BeginArray();");
                 Open("if (reader.HasMembers((byte)']'))");
                 Line("bool more;");
                 Open("do");
-                Line($"var value = DecodeStream{i}(ref reader);");
+                Line($"var value = {PrivateName("DecodeStream", i)}(ref reader);");
                 Line("more = reader.MoreMembers((byte)']');");
                 Line("yield return value;");
                 Close();
@@ -203,11 +244,11 @@ public sealed partial class ProjectionGenerator
             for (int start = 0; start < Math.Max(1, roots.Length); start += groupSize)
             {
                 Line(Inline);
-                Open(start == 0 ? signature : $"private static {result} {prefix}{start}<T>({parameters})");
+                Open(start == 0 ? signature : $"private static {result} {PrivateName(prefix, start)}<T>({parameters})");
                 int end = Math.Min(start + groupSize, roots.Length);
                 for (int i = start; i < end; i++)
-                    Line($"if (typeof(T) == typeof({TypeName(roots[i])})) return ({cast})(object){operation}{i}({args})!;");
-                Line(end == roots.Length ? "throw Unsupported<T>();" : $"return {prefix}{end}<T>({args});");
+                    Line($"if (typeof(T) == typeof({TypeName(roots[i])})) return ({cast})(object){PrivateName(operation, i)}({args})!;");
+                Line(end == roots.Length ? $"throw {PrivateName("Unsupported")}<T>();" : $"return {PrivateName(prefix, end)}<T>({args});");
                 Close();
             }
         }

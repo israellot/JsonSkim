@@ -26,7 +26,7 @@ public sealed partial class ProjectionGenerator
                 id = accessors.Count;
                 accessors.Add(definition);
             }
-            return $"__JsonSkimAccess{id}{TypeArguments(DeclaringTypes(method.ContainingType).SelectMany(t => t.TypeArguments).Select(TypeName))}.Invoke";
+            return $"{PrivateName("__JsonSkimAccess", id)}{TypeArguments(DeclaringTypes(method.ContainingType).SelectMany(t => t.TypeArguments).Select(TypeName))}.Invoke";
         }
 
         private static string TypeArguments(IEnumerable<string> names)
@@ -44,7 +44,7 @@ public sealed partial class ProjectionGenerator
                 var parameters = DeclaringTypes(owner).SelectMany(t => t.TypeParameters).ToArray();
                 if (parameters.Select(p => p.Name).Distinct().Count() != parameters.Length)
                     throw new ContractException(owner, $"Nested type '{owner}' reuses a generic parameter name in its enclosing type.");
-                string header = $"private static class __JsonSkimAccess{i}{TypeArguments(parameters.Select(p => "@" + p.Name))}";
+                string header = $"private static class {PrivateName("__JsonSkimAccess", i)}{TypeArguments(parameters.Select(p => "@" + p.Name))}";
                 foreach (var p in parameters)
                 {
                     var constraints = new List<string>();

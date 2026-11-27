@@ -30,6 +30,10 @@ public sealed partial class ProjectionGenerator : IIncrementalGenerator
         private const string SpanReaderType = "global::JsonSkim.ProjectionReader";
         private string ReaderType => streaming ? "global::JsonSkim.StreamProjectionReader" : SpanReaderType;
 
+        // A generated member cannot have the same identifier as its enclosing parser.
+        private string PrivateName(string name) => name == context.Name ? "_" + name : name;
+        private string PrivateName(string prefix, int index) => PrivateName(prefix + index);
+
         private void EmitReaders()
         {
             // Readers discovered while emitting one model are emitted later. A recursive model
@@ -44,7 +48,7 @@ public sealed partial class ProjectionGenerator : IIncrementalGenerator
 
         private void EmitReader(ITypeSymbol type, int id)
         {
-            Open($"private static {TypeName(type)} Read{id}(ref {ReaderType} reader)");
+            Open($"private static {TypeName(type)} {PrivateName("Read", id)}(ref {ReaderType} reader)");
             if (type.IsReferenceType) Line("if (reader.TryReadNull()) return null;");
             if (type is IArrayTypeSymbol array) EmitCollection(array.ElementType, null);
             else if (CollectionBase(type) is { } collection)
@@ -53,8 +57,9 @@ public sealed partial class ProjectionGenerator : IIncrementalGenerator
                 var ctor = target.InstanceConstructors.FirstOrDefault(c => c.Parameters.Length == 0 && compilation.IsSymbolAccessibleWithin(c, context));
                 if (target.IsAbstract || ctor == null)
                     throw new ContractException(target, $"Collection '{type}' needs an accessible parameterless constructor.");
-                string create = HasRequiredMembers(target) && !SetsRequiredMembers(ctor)
-                    ? $"{Accessor(ctor)}()" : $"new {TypeName(target)}()";
+                if (HasRequiredMembers(target) && !SetsRequiredMembers(ctor))
+                    throw new ContractException(target, $"Collection '{target}' needs a constructor marked [SetsRequiredMembers] because only its entries are read from JSON.");
+                string create = $"new {TypeName(target)}()";
                 if (collection.Arity == 1) EmitCollection(collection.TypeArguments[0], create);
                 else EmitDictionary(collection, create);
             }
@@ -213,7 +218,7 @@ public sealed partial class ProjectionGenerator : IIncrementalGenerator
                 readers.Add(type);
                 parents.Add(emittingReader);
             }
-            return $"Read{id}(ref reader)";
+            return $"{PrivateName("Read", id)}(ref reader)";
         }
 
         private static bool IgnoredOnRead(ISymbol property)
@@ -277,6 +282,6 @@ public sealed partial class ProjectionGenerator : IIncrementalGenerator
 
         private void Line(string text) => code.Append(' ', 4 * indent).AppendLine(text);
         private void Open(string header) { Line(header); Line("{"); indent++; }
-        private void Close() { indent--; Line("}"); }
+        private void Close(string suffix = "") { indent--; Line("}" + suffix); }
     }
 }
