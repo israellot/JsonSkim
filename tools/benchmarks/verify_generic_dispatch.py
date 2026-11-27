@@ -60,8 +60,9 @@ with tempfile.TemporaryDirectory() as tmp:
                          "Items": 'new System.IO.MemoryStream("""[{"Value":42}]"""u8.ToArray())'}[op]
                 item = ".Single()!" if op == "Items" else ""
                 checks.append(f"if ({name}({value}){item}.Value != 42) throw new Exception();")
-    # Equalize runtime class initialization before the JIT compiles either side of each pair.
-    warmup = 'JsonSkimParser.Deserialize<Root000>(new System.IO.MemoryStream("""{"Value":42}"""u8.ToArray()));'
+    # Warm both the stream reader and UTF-16 decode delegate before compiling either control.
+    warmup = ('JsonSkimParser.Deserialize<Root000>(new System.IO.MemoryStream("""{"Value":42}"""u8.ToArray()));'
+              'JsonSkimParser.Deserialize<Root000>("""{"Value":42}""");')
     main.write_text("\n".join(models + ["class Program {"] + methods + ["static void Main() {", warmup] + checks + ["} }"]))
     run(work, "build", "-c", "Release", "--no-restore")
     output = run(work, "bin/Release/net10.0/Probe.dll", host=os.getenv("JSONSKIM_JIT_HOST", "dotnet"), env=dict(os.environ,

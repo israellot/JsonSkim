@@ -1,0 +1,5 @@
+<Project>
+  <ItemGroup Condition="'$(PublishAot)' == 'true' and '$(JsonSkimUsePgoProfile)' != 'false' and '$(IlcPgoOptimize)' != 'false'">
+    <MibcFile Include="$(MSBuildThisFileDirectory)JsonSkim.mibc" />
+  </ItemGroup>
+</Project>

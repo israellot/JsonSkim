@@ -5,7 +5,10 @@ output=${1:?Supply a fresh results directory}
 runtime=${2:-jit}
 case "$runtime" in
   jit) runtime_args=(--envVars DOTNET_TieredCompilation:1 DOTNET_TieredPGO:1) ;;
-  nativeaot) runtime_args=(--runtimes nativeaot10.0 --ilCompilerVersion 10.0.3 --buildTimeout 600) ;;
+  nativeaot)
+    compiler=$(dotnet msbuild src/JsonSkim/JsonSkim.csproj -getProperty:BundledNETCoreAppPackageVersion)
+    runtime_args=(--runtimes nativeaot10.0 --ilCompilerVersion "$compiler" --buildTimeout 600)
+    ;;
   *) echo "Specify jit or nativeaot as the second argument" >&2; exit 1 ;;
 esac
 mkdir -p "$output"

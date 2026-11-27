@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.Arm;
 using System.Text;
+using System.Text.Json;
 using System.Text.Unicode;
 
 namespace JsonSkim;
@@ -13,6 +14,8 @@ namespace JsonSkim;
 internal static class Utf8Validator
 {
     internal const int BlockSize = 64;
+
+    internal static JsonException InvalidSequence(long byteOffset) => new($"Invalid UTF-8 at byte {byteOffset}.");
 
     private const byte TooShort = 1, TooLong = 2, Overlong3 = 4, TooLarge = 8, Surrogate = 16,
         Overlong2 = 32, Overlong4OrTooLarge = 64, TwoContinuations = 128;
