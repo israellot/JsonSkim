@@ -19,7 +19,7 @@ public class StreamScratchTests
         var fault = new IOException("Interrupted token read.");
         using var stream = throwOnRead ? new FaultAtEndStream(json, fault) : new MemoryStream(json);
         var sequence = JsonSkimParser.EnumerateArray<string>(stream);
-        var scratch = ObserveFailedToken(Captured<StreamProjectionReader>(sequence), () =>
+        var scratch = ObserveFailedToken(Captured<JsonSkimStreamReader>(sequence), () =>
         {
             using var items = sequence.GetEnumerator();
             if (throwOnRead)
@@ -39,7 +39,7 @@ public class StreamScratchTests
     {
         byte[] json = Encoding.UTF8.GetBytes("{\"" + new string('x', 160_000) + "\"}");
         using var stream = new MemoryStream(json);
-        var reader = new StreamProjectionReader(stream, 64);
+        var reader = new JsonSkimStreamReader(stream, 64);
         reader.BeginObject();
         var scratch = ObserveFailedToken(reader, () =>
             Assert.Throws<JsonException>(() => { reader.ReadPropertyName(int.MaxValue, out _); }));
@@ -52,7 +52,7 @@ public class StreamScratchTests
     // Remember the actual backing array, independently of whether the cursor replaced
     // its writer. Drop the test's own strong references before forcing collection.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference<byte[]> ObserveFailedToken(StreamProjectionReader reader, Action fail)
+    private static WeakReference<byte[]> ObserveFailedToken(JsonSkimStreamReader reader, Action fail)
     {
         var writer = Captured<ArrayBufferWriter<byte>>(reader);
         fail();

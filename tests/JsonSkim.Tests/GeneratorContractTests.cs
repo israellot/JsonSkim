@@ -325,7 +325,7 @@ public partial class GeneratorDiagnosticTests
         var references = References.Where(reference => reference.Display != runtime);
         var input = CSharpCompilation.Create("Standalone",
             [CSharpSyntaxTree.ParseText(source)], references);
-        var generator = new JsonSkim.Generator.ProjectionGenerator();
+        var generator = new JsonSkim.Generator.JsonSkimGenerator();
         GeneratorDriver driver = CSharpGeneratorDriver.Create(generator);
         var result = driver.RunGenerators(input).GetRunResult();
         Assert.Empty(result.Diagnostics);

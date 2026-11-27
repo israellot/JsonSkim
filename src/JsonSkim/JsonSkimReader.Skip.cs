@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 
 namespace JsonSkim;
 
-public ref partial struct ProjectionReader
+public ref partial struct JsonSkimReader
 {
     /// <summary>Consumes one JSON value, validating the grammar of any nested arrays and objects.</summary>
     public void SkipValue()
@@ -198,7 +198,7 @@ public ref partial struct ProjectionReader
         position = end;
     }
 
-    // NumberGrammarTests exercises this scanner and StreamProjectionReader.Number with the same cases.
+    // NumberGrammarTests exercises this scanner and JsonSkimStreamReader.Number with the same cases.
     // Returns the end of the token, or the complemented offset of its first syntax error.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int NumberEnd(ReadOnlySpan<byte> bytes, int i)

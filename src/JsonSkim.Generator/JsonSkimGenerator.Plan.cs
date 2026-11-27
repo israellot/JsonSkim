@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 
 namespace JsonSkim.Generator;
 
-public sealed partial class ProjectionGenerator
+public sealed partial class JsonSkimGenerator
 {
     // Only values that affect the emitted C# cross the incremental boundary.
     // Symbols and diagnostic locations belong to the current compilation.

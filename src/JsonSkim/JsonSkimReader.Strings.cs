@@ -7,7 +7,7 @@ using System.Runtime.Intrinsics.Arm;
 
 namespace JsonSkim;
 
-public ref partial struct ProjectionReader
+public ref partial struct JsonSkimReader
 {
     // Cache quote, escape and control positions. Nearby keys and values often
     // share a block, so they can all use the same four vector loads.

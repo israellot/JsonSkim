@@ -104,7 +104,7 @@ public class SkipTests
 
     private static void ReadSibling(byte[] input, int maxDepth)
     {
-        var reader = new ProjectionReader(input, maxDepth);
+        var reader = new JsonSkimReader(input, maxDepth);
         reader.BeginObject();
         Assert.True(reader.HasMembers((byte)'}'));
         var name = reader.ReadPropertyName(out _);
@@ -122,7 +122,7 @@ public class SkipTests
     {
         try
         {
-            var reader = new ProjectionReader(input, maxDepth);
+            var reader = new JsonSkimReader(input, maxDepth);
             reader.SkipValue();
             reader.Complete();
             return true;

@@ -13,7 +13,7 @@ if command -v cygpath >/dev/null; then
     export NUGET_PACKAGES="$(cygpath -w "$NUGET_PACKAGES")"
 fi
 dotnet restore --source "$work/feed" -p:NuGetAudit=false
-grep -Fq 'name="M:JsonSkim.StreamProjectionReader.ReadPropertyName' "$work"/packages/jsonskim/*/lib/net10.0/JsonSkim.xml
+grep -Fq 'name="M:JsonSkim.JsonSkimStreamReader.ReadPropertyName' "$work"/packages/jsonskim/*/lib/net10.0/JsonSkim.xml
 dotnet run --no-restore -c Release
 if [[ ${1:-} == --native-aot ]]; then
     # NuGet supplies the SDK's native compiler and platform packs. JsonSkim is already in this isolated cache.

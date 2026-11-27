@@ -8,7 +8,7 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace JsonSkim.Generator;
 
-public sealed partial class ProjectionGenerator
+public sealed partial class JsonSkimGenerator
 {
     private const string NamingAttribute = "JsonSkim.JsonSkimParserNameAttribute";
     private const string Bytes = "global::System.ReadOnlySpan<byte>";
@@ -299,7 +299,7 @@ public sealed partial class ProjectionGenerator
         public string Arguments => $"{parameter}, maxDepth";
         public string Result => method == "EnumerateArray" ? Items : "T?";
         public string Cast => method == "EnumerateArray" ? Items : "T";
-        public string Signature => $"public static {Result} {method}<T>({Parameters} = global::JsonSkim.ProjectionReader.DefaultMaxDepth)";
+        public string Signature => $"public static {Result} {method}<T>({Parameters} = global::JsonSkim.JsonSkimReader.DefaultMaxDepth)";
         public string Operation { get; } = operation;
         public string Summary { get; } = summary;
         public bool UsesStream => inputType == Stream;
@@ -349,7 +349,7 @@ public sealed partial class ProjectionGenerator
             string type = root.Type;
             string decode = PrivateName("Decode", i);
             Open($"private static {type} {PrivateName("DecodeText", i)}({Chars} json, int maxDepth)");
-            Line($"return global::JsonSkim.ProjectionInput.Decode<{type}>(json, maxDepth, " +
+            Line($"return global::JsonSkim.JsonSkimInput.Decode<{type}>(json, maxDepth, " +
                 $"static (utf8, depth) => {decode}(utf8, depth, useUtf16Offsets: true));");
             Close();
             Open($"private static {root.Type} {decode}({Bytes} utf8, int maxDepth, bool useUtf16Offsets = false)");
