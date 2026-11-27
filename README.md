@@ -1,6 +1,6 @@
 # JsonSkim
 
-[![NuGet package from source](https://img.shields.io/badge/NuGet-local%20package-blue)](#read-your-first-product)
+[![NuGet package from source](https://img.shields.io/badge/NuGet-local%20package-blue)](CONTRIBUTING.md#build-and-test)
 [![CI status](https://github.com/israellot/JsonSkim/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/israellot/JsonSkim/actions/workflows/ci.yml?query=branch%3Amain)
 [![Line coverage](.github/badges/lines.svg)](https://github.com/israellot/JsonSkim/actions/workflows/coverage.yml?query=branch%3Amain+event%3Apush)
 [![Branch coverage](.github/badges/branches.svg)](https://github.com/israellot/JsonSkim/actions/workflows/coverage.yml?query=branch%3Amain+event%3Apush)
@@ -25,19 +25,6 @@ Console.WriteLine(product.Sku); // 4512
 
 internal readonly record struct Product(int Sku, decimal SalePrice);
 ```
-
-To run this example, start in the repository root with Bash and the .NET 10 SDK selected by [global.json](global.json). These commands create the `Catalog` app and install the package built from your checkout into a fresh package cache.
-
-```sh
-demo=$(mktemp -d)
-cp global.json "$demo/"
-dotnet pack src/JsonSkim/JsonSkim.csproj -c Release -o "$demo/feed"
-dotnet new console -n Catalog -o "$demo/Catalog" -f net10.0
-cd "$demo/Catalog"
-dotnet add package JsonSkim --version 1.0.0 --source "$demo/feed" --package-directory "$demo/packages"
-```
-
-Replace `Program.cs` in the new app with the C# example above, then run `dotnet run --no-restore`. It prints `4512`.
 
 ## Performance on UTF-8 JSON
 
