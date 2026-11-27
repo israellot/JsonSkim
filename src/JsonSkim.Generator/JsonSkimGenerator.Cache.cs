@@ -19,7 +19,7 @@ namespace JsonSkim.Generator;
 //   4. BindingCache.Complete keeps the readers this run used for the next one.
 //
 // Method bodies are not part of a fingerprint, so editing one invalidates no reader.
-public sealed partial class ProjectionGenerator
+public sealed partial class JsonSkimGenerator
 {
     // A bound reader, the child readers it links to, and the names that invalidate it.
     private sealed record CachedReader(Reader Reader, Binder.ChildSlot[] Children, Dependencies Dependencies);

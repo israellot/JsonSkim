@@ -265,7 +265,7 @@ public partial class GeneratorDiagnosticTests
         var input = CSharpCompilation.Create("DiagnosticsConsumer", [tree], References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            [new ProjectionGenerator().AsSourceGenerator()], optionsProvider: rootNamespace == null ? null : new BuildOptions(rootNamespace));
+            [new JsonSkimGenerator().AsSourceGenerator()], optionsProvider: rootNamespace == null ? null : new BuildOptions(rootNamespace));
         driver.RunGeneratorsAndUpdateCompilation(input, out var output, out var diagnostics);
         return (output, diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToArray());
     }

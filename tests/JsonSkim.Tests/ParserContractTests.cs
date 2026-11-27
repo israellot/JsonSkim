@@ -219,11 +219,11 @@ public class ParserContractTests
     public void CopiesOfLargeTranscodedInputsOwnStableBytes()
     {
         string text = new('a', 1024);
-        var first = new ProjectionInput(text, Span<byte>.Empty);
+        var first = new JsonSkimInput(text, Span<byte>.Empty);
         var copy = first;
         first.Dispose();
         copy.Dispose();
-        using var other = new ProjectionInput(new string('b', text.Length), Span<byte>.Empty);
+        using var other = new JsonSkimInput(new string('b', text.Length), Span<byte>.Empty);
         Assert.Equal(text, Encoding.UTF8.GetString(copy.Bytes));
     }
 }

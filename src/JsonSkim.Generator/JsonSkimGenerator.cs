@@ -6,14 +6,14 @@ namespace JsonSkim.Generator;
 
 /// <summary>Generates a typed JSON parser for the consuming assembly.</summary>
 [Generator(LanguageNames.CSharp)]
-public sealed partial class ProjectionGenerator : IIncrementalGenerator
+public sealed partial class JsonSkimGenerator : IIncrementalGenerator
 {
     private readonly Action<ITypeSymbol>? contractBound;
     /// <summary>Creates the JsonSkim source generator.</summary>
-    public ProjectionGenerator() { }
+    public JsonSkimGenerator() { }
 
     // Tests and the edit benchmark use this to count the readers a run binds instead of reusing.
-    internal ProjectionGenerator(Action<ITypeSymbol> contractBound) => this.contractBound = contractBound;
+    internal JsonSkimGenerator(Action<ITypeSymbol> contractBound) => this.contractBound = contractBound;
 
     private const string Marker = "JsonSkim.JsonSkimSerializableAttribute";
     private const string JsonNamespace = "System.Text.Json.Serialization.";
@@ -227,8 +227,8 @@ public sealed partial class ProjectionGenerator : IIncrementalGenerator
 
         private int indent;
         private bool streaming;
-        private const string SpanReaderType = "global::JsonSkim.ProjectionReader";
-        private string ReaderType => streaming ? "global::JsonSkim.StreamProjectionReader" : SpanReaderType;
+        private const string SpanReaderType = "global::JsonSkim.JsonSkimReader";
+        private string ReaderType => streaming ? "global::JsonSkim.JsonSkimStreamReader" : SpanReaderType;
         private string PrivateName(string name) => HelperName(parser, name);
         private string PrivateName(string prefix, int index) => PrivateName(prefix + index);
 

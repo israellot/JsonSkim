@@ -5,7 +5,7 @@ using Xunit;
 
 namespace JsonSkim.Tests;
 
-public class ProjectionUtf8Tests
+public class Utf8ValidationTests
 {
     [Fact]
     public void SelectedAndSkippedStringsRejectInvalidUtf8AtVectorAndTailBoundaries()
@@ -44,7 +44,7 @@ public class ProjectionUtf8Tests
                 json.Slice(prefix.Length, offset).Fill((byte)'x');
                 sequence.CopyTo(json[(prefix.Length + offset)..]);
                 suffix.CopyTo(json[(prefix.Length + offset + sequence.Length)..]);
-                Assert.Equal(Utf8.IsValid(sequence), ReadsProjection(json));
+                Assert.Equal(Utf8.IsValid(sequence), Parses(json));
             }
         }
     }
@@ -56,12 +56,12 @@ public class ProjectionUtf8Tests
         {
             string prefix = new('a', pad);
             var document = Encoding.UTF8.GetBytes($$"""{"filler":"{{prefix}}","sé":5,"Default":"a🌲𐍈z","ignored":"日"}""");
-            var projected = JsonSkimParser.Deserialize<ProjectionRecord>(document)!;
-            Assert.Equal(5, projected.Accent);
-            Assert.Equal("a🌲𐍈z", projected.Default);
+            var result = JsonSkimParser.Deserialize<SampleRecord>(document)!;
+            Assert.Equal(5, result.Accent);
+            Assert.Equal("a🌲𐍈z", result.Default);
             int name = document.AsSpan().IndexOf("sé"u8);
             document[name + 1] = 0xf5;
-            Assert.False(ReadsProjection(document));
+            Assert.False(Parses(document));
         }
     }
 
@@ -92,7 +92,7 @@ public class ProjectionUtf8Tests
             byte[] json = [(byte)'"', .. content, (byte)'"'];
             try
             {
-                var reader = new ProjectionReader(json);
+                var reader = new JsonSkimReader(json);
                 _ = reader.ReadString();
                 reader.Complete();
                 return true;
@@ -106,13 +106,13 @@ public class ProjectionUtf8Tests
     {
         string skipped = $$"""{"v":"{{new string('a', 170)}}日🌲","a":[1,2,3]}""";
         var data = Encoding.UTF8.GetBytes($$"""{"first":{{skipped}},"reused":{{skipped}},"changed":{{skipped}},"Default":"last🌲"}""");
-        Assert.True(ReadsProjection(data));
+        Assert.True(Parses(data));
         int invalid = data.AsSpan().LastIndexOf("日"u8);
         data[invalid] = 0xff;
-        Assert.False(ReadsProjection(data));
+        Assert.False(Parses(data));
         data[invalid] = "日"u8[0];
         data[data.AsSpan().LastIndexOf("🌲"u8) + 1] = 0xff;
-        Assert.False(ReadsProjection(data));
+        Assert.False(Parses(data));
     }
 
     [Fact]
@@ -129,12 +129,12 @@ public class ProjectionUtf8Tests
             [.. "{}"u8, .. pad, 0xE2, 0x82],
             [.. pad, .. "{\"Default\":\""u8, 0xF0, 0x9F, 0x92]
         ];
-        foreach (var input in inputs) Assert.False(ReadsProjection(input));
+        foreach (var input in inputs) Assert.False(Parses(input));
     }
 
-    private static bool ReadsProjection(ReadOnlySpan<byte> utf8)
+    private static bool Parses(ReadOnlySpan<byte> utf8)
     {
-        try { _ = JsonSkimParser.Deserialize<ProjectionRecord>(utf8); return true; }
+        try { _ = JsonSkimParser.Deserialize<SampleRecord>(utf8); return true; }
         catch (JsonException) { return false; }
     }
 }

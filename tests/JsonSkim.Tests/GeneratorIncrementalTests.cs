@@ -128,7 +128,7 @@ public partial class GeneratorDiagnosticTests
         CSharpCompilation.Create("IncrementalConsumer", trees, References, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
     private static GeneratorDriver TrackingDriver() =>
-        CSharpGeneratorDriver.Create([new ProjectionGenerator().AsSourceGenerator()],
+        CSharpGeneratorDriver.Create([new JsonSkimGenerator().AsSourceGenerator()],
             driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
 
     private static IncrementalStepRunReason EmissionReason(GeneratorDriver driver) =>

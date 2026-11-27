@@ -9,7 +9,7 @@ namespace JsonSkim.Generator;
 // The binding cache decides what an edit can have affected without asking the
 // semantic model. It reads syntax only: every declaration is reduced to a
 // fingerprint of its tokens, and two runs are compared fingerprint by fingerprint.
-public sealed partial class ProjectionGenerator
+public sealed partial class JsonSkimGenerator
 {
     // The tokens of a declaration that binding can observe, and the identifiers among them.
     // Text holds the tokens, length-prefixed so that two different sequences never produce

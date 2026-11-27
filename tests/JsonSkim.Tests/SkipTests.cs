@@ -4,7 +4,7 @@ using Xunit;
 
 namespace JsonSkim.Tests;
 
-public class ProjectionSkipTests
+public class SkipTests
 {
     [Theory]
     [InlineData("-0.125e+3,[]", true)]
@@ -56,7 +56,7 @@ public class ProjectionSkipTests
     }
 
     [Fact]
-    public void CompactArrayDepthIncludesTheProjectedParent()
+    public void CompactArrayDepthIncludesTheSelectedParent()
     {
         byte[] input = """{"skip":[[[[[[123456789012345678901234567890]]]]]],"next":5}"""u8.ToArray();
         ReadSibling(input, maxDepth: 7);
@@ -104,7 +104,7 @@ public class ProjectionSkipTests
 
     private static void ReadSibling(byte[] input, int maxDepth)
     {
-        var reader = new ProjectionReader(input, maxDepth);
+        var reader = new JsonSkimReader(input, maxDepth);
         reader.BeginObject();
         Assert.True(reader.HasMembers((byte)'}'));
         var name = reader.ReadPropertyName(out _);
@@ -122,7 +122,7 @@ public class ProjectionSkipTests
     {
         try
         {
-            var reader = new ProjectionReader(input, maxDepth);
+            var reader = new JsonSkimReader(input, maxDepth);
             reader.SkipValue();
             reader.Complete();
             return true;
