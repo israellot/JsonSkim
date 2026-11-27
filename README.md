@@ -8,7 +8,7 @@ On a public Best Buy sample, JsonSkim decoded three fields from 78 products **5.
 
 ## Read your first product
 
-With the .NET 10 SDK, run these commands in Bash from the repository root. They pack JsonSkim and its source generator into a local feed and install the package into a new console app.
+With the .NET 10 SDK, run these commands in Bash from the repository root. The demo uses a fresh package cache on each run, so the console app loads the JsonSkim package built from this checkout.
 
 ```sh
 demo=$(mktemp -d)
@@ -16,7 +16,7 @@ cp global.json "$demo/"
 dotnet pack JsonSkim/JsonSkim.csproj -c Release -o "$demo/feed"
 dotnet new console -n Catalog -o "$demo/Catalog" -f net10.0
 cd "$demo/Catalog"
-dotnet add package JsonSkim --version 1.0.0 --source "$demo/feed"
+dotnet add package JsonSkim --version 1.0.0 --source "$demo/feed" --package-directory "$demo/packages"
 ```
 
 Replace `Program.cs` with the following code. The generator places `JsonSkimParser` in the app's root namespace, which is `Catalog` for this project.
