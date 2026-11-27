@@ -3,8 +3,7 @@
 [![NuGet version](https://img.shields.io/nuget/v/JsonSkim)](https://www.nuget.org/packages/JsonSkim)
 [![NuGet downloads](https://img.shields.io/nuget/dt/JsonSkim)](https://www.nuget.org/packages/JsonSkim)
 [![CI status](https://github.com/israellot/JsonSkim/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/israellot/JsonSkim/actions/workflows/ci.yml?query=branch%3Amain)
-[![Line coverage](.github/badges/lines.svg)](https://github.com/israellot/JsonSkim/actions/workflows/coverage.yml?query=branch%3Amain+event%3Apush)
-[![Branch coverage](.github/badges/branches.svg)](https://github.com/israellot/JsonSkim/actions/workflows/coverage.yml?query=branch%3Amain+event%3Apush)
+[![Coverage](https://github.com/israellot/JsonSkim/actions/workflows/coverage.yml/badge.svg?branch=main)](https://github.com/israellot/JsonSkim/actions/workflows/coverage.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 JsonSkim generates fast JSON parsers for .NET 10 from the types you define at compile time. For a catalog import, a record with just the SKU and sale price is enough. `Deserialize<T>` reads those fields directly into your record and validates the entire document, including the reviews and images it skips.
@@ -62,7 +61,7 @@ Best Buy reads SKU, sale price, and the on-sale flag from fixed positions into a
 
 BenchmarkDotNet measured median time per complete in-memory batch or document on .NET 10.0.3 across three process launches, after warmup. Startup and disk I/O were excluded. Each decoder consumed the full input. Setup checked every projected value against an independent DOM read. The fixtures contain valid JSON. JsonSkim validates Unicode in skipped strings, while the .NET baselines use their default skip behavior. [Reproduction steps](benchmarks/PublicFixtures/README.md#reproduction) · [JIT timings and allocations](benchmarks/PublicFixtures/results.csv) · [Native AOT timings and allocations](benchmarks/PublicFixtures/NativeAOT.md)
 
-The original x64 BenchmarkDotNet reports and logs are archived with the measured source revisions. The EPYC JIT control ran on the same VM as Native AOT. [Xeon JIT](benchmarks/PublicFixtures/raw/7143b8d-xeon-jit.zip) · [Xeon source](https://github.com/israellot/simdjson-csharp-benchmarks/commit/7143b8dca4c6f4083bf29d3e07bf1e6936af0cf9) · [EPYC Native AOT](benchmarks/PublicFixtures/raw/78f6da1-epyc-aot.zip) · [EPYC JIT control](benchmarks/PublicFixtures/raw/78f6da1-epyc-jit.zip) · [EPYC source](https://github.com/israellot/simdjson-csharp-benchmarks/commit/78f6da1a437c809d9d07eb7ca3bf873b1526ac04)
+The x64 figures were measured in the earlier benchmark repository. The original reports and logs are archived here. The EPYC JIT control used the same VM as Native AOT. [Xeon JIT](benchmarks/PublicFixtures/raw/7143b8d-xeon-jit.zip) · [EPYC Native AOT](benchmarks/PublicFixtures/raw/78f6da1-epyc-aot.zip) · [EPYC JIT control](benchmarks/PublicFixtures/raw/78f6da1-epyc-jit.zip)
 
 ## Process an array from a stream
 
