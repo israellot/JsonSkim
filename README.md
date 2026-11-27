@@ -1,120 +1,73 @@
 # JsonSkim
 
-JsonSkim projects selected fields into .NET classes, structs, records, and collections. Its generated generic parser accepts UTF-8 bytes, C# strings, and synchronous streams. Start with the [JsonSkim example](JsonSkim/README.md) and the [public fixture and mixed-position RequestKey benchmarks](benchmarks/PublicFixtures/). The solution also contains the original IsraelLot.SimdJson prototype and its historical comparisons.
+JsonSkim reads **just the JSON fields your .NET 10 application uses** into a class, struct, or record. For example, a catalog import can read the SKU and sale price of every product while skipping descriptions, images, and reviews. Define the result type and call the generated parser. It validates the entire document without building a JSON DOM.
 
-## IsraelLot.SimdJson prototype
+On a public Best Buy sample, JsonSkim decoded three fields from 78 products **5.29× as fast as source-generated System.Text.Json** on an Apple M3 Max and **4.92× as fast** on an Intel Xeon 6975P-C. The benchmark reused a result array and measured zero managed bytes allocated by JsonSkim per batch. [Measurements and workloads](benchmarks/PublicFixtures/README.md)
 
-A managed UTF-8 JSON library for .NET 10. Use a source-generated projection to materialize selected properties into C# objects, or a read-only DOM for random access.
+## Read your first product
 
-## Read a subset into a POCO
+With the .NET 10 SDK, run these commands in Bash from the repository root. They pack JsonSkim and its source generator into a local feed and install the package into a new console app.
 
-Declare the properties you need and annotate a top-level static partial context. The NuGet package includes the generator. Its generated method accepts ordinary UTF-8 bytes.
+```sh
+demo=$(mktemp -d)
+cp global.json "$demo/"
+dotnet pack JsonSkim/JsonSkim.csproj -c Release -o "$demo/feed"
+dotnet new console -n Catalog -o "$demo/Catalog" -f net10.0
+cd "$demo/Catalog"
+dotnet add package JsonSkim --version 1.0.0 --source "$demo/feed"
+```
+
+Replace `Program.cs` with the following code. The generator places `JsonSkimParser` in the app's root namespace, which is `Catalog` for this project.
 
 ```csharp
+using Catalog;
 using System.Text.Json.Serialization;
-using IsraelLot.SimdJson;
 
-var batch = OrdersContext.DeserializeOrderBatch(
-    """{"batch":"example","orders":[{"id":42,"items":[1,2,3]}]}"""u8);
-Console.WriteLine(batch!.Orders[0].Id);
+var json = """{"sku":4512,"salePrice":12.99,"reviews":[{"stars":5}]}"""u8;
+var product = JsonSkimParser.Deserialize<Product>(json);
+Console.WriteLine(product.Sku); // 4512
 
-[SimdJsonSerializable(typeof(OrderBatch))]
-internal static partial class OrdersContext { }
-
-internal sealed class OrderBatch
-{
-    [JsonPropertyName("orders")] public List<Order> Orders { get; set; } = [];
-}
-
-internal sealed class Order
-{
-    [JsonPropertyName("id")] public long Id { get; set; }
-}
+internal readonly record struct Product(
+    [property: JsonPropertyName("sku")] int Sku,
+    [property: JsonPropertyName("salePrice")] decimal SalePrice);
 ```
 
-The generated method constructs the POCOs directly from a single BOM-free UTF-8 JSON value. Keep the input unchanged during the call. The reader validates skipped fields, including strings, numbers and nested containers. Within one call it can reuse the validation of a large ignored container after an exact byte comparison and a nesting-depth check. The returned objects, strings and collections survive input-buffer reuse.
+Run `dotnet run --no-restore` to print `4512`. The concrete type in `Deserialize<Product>` gives the generator everything it needs to discover the model.
 
-Missing properties keep their initializers, names are case-sensitive, and a later duplicate value replaces the earlier one. The default nesting limit is 64. Malformed input or an incompatible selected value throws `JsonException`.
+## Performance on public JSON
 
-Projection contracts support classes with public parameterless constructors and public setters, nested classes, single-dimensional arrays, `List<T>`, `Dictionary<string, T>`, nullable values, strings, booleans, standard integer and floating-point types, `decimal`, `Guid`, `DateTime`, and `DateTimeOffset`. A `byte[]` property reads a base64 string. Property mapping supports `JsonPropertyName` and `JsonIgnore`. Contracts requiring parameterized construction, init-only or required properties, polymorphism, or custom converters are outside this version's projection API.
+Median microseconds to decode one complete in-memory batch or document on .NET 10.0.3 with tiered JIT. All three decoders produce the same typed results. STJ uses source-generated System.Text.Json metadata. The hand-written decoder uses `Utf8JsonReader`.
 
-### Stop after the first matches
+| Input and selected fields | Host | JsonSkim | STJ | Hand-written | Speedup vs. STJ |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 78 Best Buy products · SKU, price, on-sale flag | Apple M3 Max | 160.8 | 850.9 | 321.6 | 5.29× |
+| | Intel Xeon 6975P-C | 215.8 | 1,062.3 | 310.2 | 4.92× |
+| 30 GitHub events · type, repository, timestamp | Apple M3 Max | 23.4 | 68.8 | 62.9 | 2.94× |
+| | Intel Xeon 6975P-C | 30.7 | 65.0 | 55.3 | 2.11× |
+| 654 update-center plugins · name, version, required core | Apple M3 Max | 200.3 | 537.7 | 455.4 | 2.68× |
+| | Intel Xeon 6975P-C | 338.2 | 583.6 | 401.8 | 1.73× |
 
-Use first-match projection when the first occurrence of each selected property is authoritative and the caller can leave the suffix unchecked. For example, a routing header can precede a large payload.
+Best Buy has fixed field positions and writes into reusable storage. GitHub events allocates a fresh result array, and update-center builds a new dictionary, including its string keys and values. BenchmarkDotNet timed warmed input across three process launches and excluded disk I/O. Each decoder consumed the full input, and setup verified every projected field against an independent DOM read. The fixtures contain valid JSON. JsonSkim also validates Unicode in skipped strings, where the .NET baselines use their default skip behavior. [Method and reproduction](benchmarks/PublicFixtures/README.md#method) · [Raw timings and allocations](benchmarks/PublicFixtures/results.csv) · [Native AOT comparison](benchmarks/PublicFixtures/NativeAOT.md)
+
+## Process an array from a stream
+
+For a large top-level array, process one product at a time. Each yielded value owns its data, so you can keep selected products after the stream closes.
 
 ```csharp
-using IsraelLot.SimdJson;
-
-var header = HeaderContext.ProjectFirstHeader("""{"Id":42,"Payload":[1,2,3]}"""u8);
-Console.WriteLine(header!.Id);
-
-[SimdJsonSerializable(typeof(Header), GenerateFirstMatch = true)]
-internal static partial class HeaderContext { }
-
-internal sealed class Header { public int Id { get; set; } }
-```
-
-Each object is populated in input order. Duplicate selected names count once, including escape-equivalent spellings. A present `null` counts when the property type accepts it. Missing fields keep their initializers when their object closes. The generated reader can return from inside the final nested object. A selected array or list consumes every element, and a child that still has needed siblings must consume the rest of its object to reach them.
-
-At an early exit the reader checks the delimiter after the selected value and validates the UTF-8 prefix. An object with zero selected properties can finish at its opening brace. The rest of the input can contain malformed JSON or additional values. Use the existing `DeserializeHeader` on the same context for whole-document validation and last-occurrence semantics.
-
-The [ARM64 benchmark](benchmarks/Property-dispatch-arm64.md) measures the cost when the selected fields come first, come last, or are missing.
-
-## Read a DOM
-
-`Parse` validates the complete document and builds an owned tape of typed values. Its elements stay valid when the caller reuses the original buffer.
-
-```csharp
-using IsraelLot.SimdJson;
-
-var document = SimdJsonDocument.Parse("""{"orders":[{"id":42},{"id":93}]}"""u8);
-foreach (var order in document.Root.GetProperty("orders"u8).EnumerateArray())
+// In the Catalog app, with a stream containing a UTF-8 JSON array.
+foreach (var product in JsonSkimParser.EnumerateArray<Product>(stream))
 {
-    Console.WriteLine(order.GetProperty("id"u8).GetInt64());
+    if (product.SalePrice < 15m)
+        Console.WriteLine(product.Sku);
 }
 ```
 
-## Borrowing an input buffer
+Stream reads are synchronous and leave the stream open. Finishing enumeration validates the closing bracket and trailing input. Breaking early leaves the suffix unchecked, and read-ahead can advance the stream past the last product you received. Use `Deserialize<Product[]>(stream)` when you want the complete array in memory.
 
-Use `ParseBorrowed(ReadOnlyMemory<byte>)` when the input can stay unchanged through the last read. Dispose the document before returning a rented input buffer or modifying its contents.
+## Model and input compatibility
 
-```csharp
-static long ReadId(ReadOnlyMemory<byte> payload)
-{
-    using var document = SimdJsonDocument.ParseBorrowed(payload);
-    return document.Root.GetProperty("id"u8).GetInt64();
-}
-```
+- Pass BOM-free UTF-8 bytes, a C# string, or a UTF-8 stream. `Deserialize<T>` validates ignored values too. Invalid JSON, an incompatible selected value, or a missing required property throws `JsonException`. The default nesting limit is 64.
+- Map nested models, arrays, lists, and string-keyed dictionaries. Records can bind through constructors. Names match case-sensitively, and the last duplicate wins. Use `[JsonPropertyName]` for wire names and `[JsonIgnore]` to omit a member.
+- Models that depend on custom converters, polymorphic type selection, string enum names, or collection interfaces fall outside the supported contract. The [API and model guide](JsonSkim/README.md) covers scalar types, constructor selection, required members, and registration for open generic callers.
 
-`TryParseBorrowed` returns the same error codes and offsets as `TryParse`, including numeric range errors in fields the caller never reads. The borrowed DOM stores source slices for integers and ordinary floating-point numbers. A numeric getter or `WriteTo` converts a deferred token on each access. `ValueKind` and `NumberKind` need only its tag. For unusually long floating-point tokens or exponents with three or more digits, the parser checks the range using the runtime conversion and keeps that result. The owned DOM continues to convert every number at parse time.
-
-The borrowed mode reads plain UTF-8 names and strings from the input and rents space for the value tape and decoded escapes. Elements, properties, enumerators and UTF-8 views share the document's lifetime. Finish all reads before disposal. The first `GetUtf8String()`, `NameUtf8`, or `WriteTo` operation that exposes escaped text takes a stable copy of the decoded bytes so the caller never receives a span into a parser rental. `GetString()` and property lookup use the existing buffers directly.
-
-## Parsing and access
-
-`TryParse(input, out var document, out var error)` provides an error code and zero-based input byte offset. A leading UTF-8 BOM is accepted. The default `maxDepth` allows 1,024 nested containers, counting the root. The upstream v5.3.0 default accepts 1,023 arrays around a scalar. Integer tokens must fit in an `Int64` or `UInt64`. Fractional and exponent forms produce finite doubles. Strings must contain valid UTF-8 and escaped surrogates must be paired. Object iteration preserves input order and duplicate names. Property lookup returns the first decoded name that matches.
-
-`ValueKind` uses `System.Text.Json.JsonValueKind`. To send a document or one of its elements through an existing `System.Text.Json` pipeline, call `WriteTo(Utf8JsonWriter)`. Writing preserves property order, duplicate keys and numeric values. Number formatting and escape spellings can change.
-
-## Build and test
-
-```sh
-dotnet test SimdJson.slnx -c Release
-bash tools/test-package.sh
-python3 tools/reference/verify.py
-```
-
-The package smoke test packs a local alpha in `artifacts/packages` and installs it into the sample application from an isolated feed. To use it in another application, run the following from the library checkout, supplying the consumer project path.
-
-```sh
-dotnet add /path/to/App.csproj package IsraelLot.SimdJson --version 0.1.0-alpha.4 --source "$PWD/artifacts/packages"
-```
-
-The native comparison uses the pinned simdjson v5.3.0 reference and corpus. Once the corpus is available, run the POCO benchmarks with the following command.
-
-```sh
-dotnet run -c Release --project benchmarks/IsraelLot.SimdJson.Benchmarks -- \
-  --filter '*PocoProjectionBenchmarks*' '*LargeBatchProjectionBenchmarks*'
-```
-
-The DOM scanner selects Arm64 AdvSimd or x64 AVX2 on supported machines and otherwise uses scalar code. The projection reader uses vectorized string scanning and Arm64 UTF-8 validation where supported, with portable fallbacks.
+The [package consumer sample](samples/JsonSkimConsumer/Program.cs) exercises all four parser entry points. The original [IsraelLot.SimdJson prototype](src/README.md) documents the separate DOM and first-match APIs. Report bugs or request features in [GitHub Issues](https://github.com/israellot/JsonSkim/issues). JsonSkim uses the [MIT license](LICENSE).
