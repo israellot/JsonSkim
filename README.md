@@ -14,7 +14,9 @@ On a public Best Buy sample, JsonSkim decoded three fields from 78 products **5.
 
 ## Read your first product
 
-Declare a record with the fields you need. The generator discovers `Product` from the call to `Deserialize<Product>` and places the parser in the app’s root namespace, `Catalog`. Registration attributes are optional.
+```sh
+dotnet add package JsonSkim
+```
 
 ```csharp
 using Catalog;
@@ -25,6 +27,8 @@ Console.WriteLine(product.Sku); // 4512
 
 internal readonly record struct Product(int Sku, decimal SalePrice);
 ```
+
+Declare a record with the fields you need. The generator discovers `Product` from the call to `Deserialize<Product>` and places the parser in the app’s root namespace, `Catalog`. Registration attributes are optional.
 
 ## Performance on UTF-8 JSON
 
