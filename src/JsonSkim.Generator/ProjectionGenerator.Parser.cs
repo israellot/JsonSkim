@@ -223,36 +223,55 @@ public sealed partial class ProjectionGenerator
 
         var ordered = roots.Keys.OrderBy(
             t => t.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), StringComparer.Ordinal).ToArray();
+        HashSet<ISymbol>? reportedNames = null;
         try
         {
-            return Bind(ordered);
+            if (Bind(ordered) is { } complete) return complete;
         }
         catch (ContractException)
         {
-            // Shared nested readers are bound once on a successful build. Only on error
-            // isolate the contracts so an invalid dependency cannot suppress unrelated roots.
-            var valid = new List<ITypeSymbol>();
-            foreach (var root in ordered)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    Bind([root]);
-                    valid.Add(root);
-                }
-                catch (ContractException error)
-                {
-                    var sites = roots[root];
-                    var related = sites.Skip(1);
-                    if (error.Location is { } declaration) related = related.Append(declaration);
-                    diagnostics.Add(error.At(sites[0], related.Distinct()));
-                }
-            }
-            return Bind(valid.ToArray());
+            // Retry individual roots below to locate contract errors at discovery sites.
         }
 
-        ParserPlan Bind(ITypeSymbol[] types) =>
-            new Binder(facade.Parser!, compilation, framework, run, cancellationToken).Build(facade.Header, types);
+        // Keep decoders for independent valid roots. Multiple roots (or closed generic
+        // instantiations) can reach the same member declaration.
+        var valid = new List<ITypeSymbol>();
+        foreach (var root in ordered)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                if (Bind([root]) != null) valid.Add(root);
+            }
+            catch (ContractException error)
+            {
+                var sites = roots[root];
+                var related = sites.Skip(1);
+                if (error.Location is { } declaration && IsLocal(declaration)) related = related.Append(declaration);
+                diagnostics.Add(error.At(sites[0], related.Distinct()));
+            }
+        }
+        return Bind(valid.ToArray())!;
+
+        ParserPlan? Bind(ITypeSymbol[] types)
+        {
+            return new Binder(facade.Parser!, compilation, framework, run, ReportName, cancellationToken).Build(facade.Header, types);
+
+            void ReportName(ISymbol member)
+            {
+                // A compilation reference can expose a source tree belonging to another project.
+                var location = member.Locations.FirstOrDefault(IsLocal);
+                if (location == null)
+                {
+                    if (types.Length != 1) return;
+                    location = roots[types[0]][0];
+                }
+                if ((reportedNames ??= new(SymbolEqualityComparer.Default)).Add(member))
+                    diagnostics.Add(Diagnostic.Create(Rules.InvalidPropertyName, location, member));
+            }
+        }
+
+        bool IsLocal(Location location) => location.SourceTree is { } tree && compilation.ContainsSyntaxTree(tree);
 
         void AddRoot(ITypeSymbol root, Location location)
         {
@@ -292,7 +311,7 @@ public sealed partial class ProjectionGenerator
         new("Deserialize", Chars, "json", "DecodeText", "Decodes one complete JSON value from UTF-16 text."),
         new("Deserialize", Stream, "utf8", "DecodeDocument", "Reads one complete UTF-8 value through EOF and leaves the stream open."),
         new("EnumerateArray", Stream, "utf8", "Array",
-            "Yields owned array elements from the current stream position. " +
+            "Yields owned array elements from the current stream position. Enumerate once. " +
             "Stopping early leaves the suffix unchecked and buffered bytes may already have been read. The stream remains open.")
     ];
 
@@ -330,10 +349,8 @@ public sealed partial class ProjectionGenerator
             string type = root.Type;
             string decode = PrivateName("Decode", i);
             Open($"private static {type} {PrivateName("DecodeText", i)}({Chars} json, int maxDepth)");
-            Line("global::System.ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDepth);");
-            Line("global::System.Span<byte> scratch = stackalloc byte[512];");
-            Line("using var encoded = new global::JsonSkim.ProjectionInput(json, scratch);");
-            Line($"return {decode}(encoded.Bytes, maxDepth, useUtf16Offsets: true);");
+            Line($"return global::JsonSkim.ProjectionInput.Decode<{type}>(json, maxDepth, " +
+                $"static (utf8, depth) => {decode}(utf8, depth, useUtf16Offsets: true));");
             Close();
             Open($"private static {root.Type} {decode}({Bytes} utf8, int maxDepth, bool useUtf16Offsets = false)");
             Line($"var reader = {ReaderType}.Create(utf8, maxDepth, useUtf16Offsets);");
@@ -363,7 +380,7 @@ public sealed partial class ProjectionGenerator
             Open($"private static {items} {PrivateName("Array", i)}({Stream} utf8, int maxDepth)");
             Line($"return Elements(new {ReaderType}(utf8, maxDepth));");
             Open($"static {items} Elements({ReaderType} reader)");
-            Line("reader.BeginArray();");
+            Line("reader.BeginArrayEnumeration();");
             Open("if (reader.HasMembers((byte)']'))");
             Line("bool more;");
             Open("do");
@@ -402,6 +419,9 @@ public sealed partial class ProjectionGenerator
             Line("/// <exception cref=\"global::System.ArgumentOutOfRangeException\">The depth limit must be positive.</exception>");
             if (entry.UsesStream)
                 Line("/// <exception cref=\"global::System.ArgumentNullException\">The stream is null.</exception>");
+            if (entry.Operation == "Array")
+                Line("/// <exception cref=\"global::System.InvalidOperationException\">" +
+                    "A second enumeration was started on the same sequence.</exception>");
             for (int start = 0; start < Math.Max(1, roots.Count); start += groupSize)
             {
                 Line(Inline);

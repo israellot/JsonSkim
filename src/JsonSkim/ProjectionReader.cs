@@ -44,7 +44,7 @@ public ref partial struct ProjectionReader
     internal ProjectionReader(ReadOnlySpan<byte> utf8, int maxDepth, long inputOffset, bool useUtf16Offsets = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDepth);
-        if (!Utf8Validator.IsValidTailOrFallback(utf8)) throw new JsonException("Invalid UTF-8 input.");
+        if (!Utf8Validator.IsValidTailOrFallback(utf8)) ThrowInvalidUtf8(utf8, inputOffset);
         this.inputOffset = inputOffset;
         this.useUtf16Offsets = useUtf16Offsets;
         input = utf8;
@@ -56,12 +56,49 @@ public ref partial struct ProjectionReader
 
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private readonly void Fail() => throw new JsonException($"Unexpected JSON at {FormatPosition(position)}.");
+    private readonly void Fail() => FailAt(position);
+
+    [DoesNotReturn]
+    private readonly void FailAt(int index)
+    {
+        if (index < input.Length && input[index] >= 0x80 &&
+            Rune.DecodeFromUtf8(input[index..], out _, out _) != OperationStatus.Done)
+            throw Utf8Validator.InvalidSequence(inputOffset + index);
+        throw new JsonException($"Unexpected JSON at {FormatPosition(index)}.");
+    }
 
     private readonly string FormatPosition(int index)
     {
         if (!useUtf16Offsets) return $"byte {inputOffset + index}";
         return $"character {Encoding.UTF8.GetCharCount(input[..index])}";
+    }
+
+    // Literal fast paths match whole tokens. On failure, recover the cursor
+    // position that a streaming comparison reaches before its first mismatch.
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private readonly void FailScalar()
+    {
+        var bytes = input[position..];
+        ReadOnlySpan<byte> literal = bytes.IsEmpty ? default : bytes[0] switch
+        {
+            (byte)'n' => "null"u8,
+            (byte)'t' => "true"u8,
+            (byte)'f' => "false"u8,
+            _ => default
+        };
+        int matched = bytes.CommonPrefixLength(literal);
+        FailAt(matched < literal.Length ? position + matched : position);
+    }
+
+    // Locate the first invalid sequence only after the fast validator has rejected the input.
+    [DoesNotReturn]
+    private static void ThrowInvalidUtf8(ReadOnlySpan<byte> utf8, long inputOffset)
+    {
+        int index = 0;
+        while (index < utf8.Length && Rune.DecodeFromUtf8(utf8[index..], out _, out int consumed) == OperationStatus.Done)
+            index += consumed;
+        throw Utf8Validator.InvalidSequence(inputOffset + index);
     }
 
     /// <summary>Reports a missing required property at the end of the current object.</summary>
@@ -133,7 +170,8 @@ public ref partial struct ProjectionReader
     /// <summary>Consumes a null value if present.</summary>
     public bool TryReadNull()
     {
-        if (!input[position..].StartsWith("null"u8)) return false;
+        if ((uint)position >= (uint)input.Length || input[position] != 'n') return false;
+        if (!input[position..].StartsWith("null"u8)) FailScalar();
         position += 4;
         return true;
     }
@@ -170,13 +208,15 @@ public ref partial struct ProjectionReader
     {
         SkipWhitespace();
         if ((uint)position >= (uint)input.Length) Fail();
-        byte delimiter = input[position++];
+        byte delimiter = input[position];
         if (delimiter == ',')
         {
+            position++;
             SkipWhitespace();
             return true;
         }
         if (delimiter != closing) Fail();
+        position++;
         depth--;
         return false;
     }
@@ -226,51 +266,68 @@ public ref partial struct ProjectionReader
         return key;
     }
 
-    internal static bool TryReadEscape(ReadOnlySpan<byte> bytes, ref int index, out Rune rune)
+    // Start just after the backslash. On success index points past the escape.
+    // On failure it points at the first invalid byte or at the end of an incomplete prefix.
+    internal static OperationStatus DecodeEscape(ReadOnlySpan<byte> bytes, ref int index, out Rune rune)
     {
         rune = default;
-        if ((uint)index >= (uint)bytes.Length) return false;
-        byte mark = bytes[index++];
-        if (mark == 'u')
+        if (index == bytes.Length) return OperationStatus.NeedMoreData;
+        byte mark = bytes[index];
+        if (mark != 'u')
         {
-            if (!TryReadHex(bytes, ref index, out char first)) return false;
-            if (Rune.TryCreate(first, out rune)) return true;
-            if (!char.IsHighSurrogate(first) || !bytes[index..].StartsWith("\\u"u8)) return false;
-            index += 2;
-            return TryReadHex(bytes, ref index, out char second) && Rune.TryCreate(first, second, out rune);
+            int scalar = mark switch
+            {
+                (byte)'"' or (byte)'/' or (byte)'\\' => mark,
+                (byte)'b' => '\b',
+                (byte)'f' => '\f',
+                (byte)'n' => '\n',
+                (byte)'r' => '\r',
+                (byte)'t' => '\t',
+                _ => -1
+            };
+            if (!Rune.TryCreate(scalar, out rune)) return OperationStatus.InvalidData;
+            index++;
+            return OperationStatus.Done;
         }
-        int scalar = mark switch
-        {
-            (byte)'"' or (byte)'/' or (byte)'\\' => mark,
-            (byte)'b' => '\b',
-            (byte)'f' => '\f',
-            (byte)'n' => '\n',
-            (byte)'r' => '\r',
-            (byte)'t' => '\t',
-            _ => -1
-        };
-        return Rune.TryCreate(scalar, out rune);
+
+        index++;
+        var status = ReadEscapeCodeUnit(bytes, ref index, expectLow: false, out char first);
+        if (status != OperationStatus.Done) return status;
+        if (Rune.TryCreate(first, out rune)) return OperationStatus.Done;
+
+        int matched = bytes[index..].CommonPrefixLength("\\u"u8);
+        index += matched;
+        if (matched != 2) return index == bytes.Length ? OperationStatus.NeedMoreData : OperationStatus.InvalidData;
+        status = ReadEscapeCodeUnit(bytes, ref index, expectLow: true, out char second);
+        if (status == OperationStatus.Done) rune = new Rune(first, second);
+        return status;
     }
 
-    private static bool TryReadHex(ReadOnlySpan<byte> bytes, ref int index, out char result)
+    private static OperationStatus ReadEscapeCodeUnit(ReadOnlySpan<byte> bytes, ref int index, bool expectLow, out char result)
     {
         result = default;
-        if (bytes.Length - index < 4) return false;
         int value = 0;
         for (int i = 0; i < 4; i++)
         {
-            int c = bytes[index++];
+            if (index == bytes.Length) return OperationStatus.NeedMoreData;
+            int c = bytes[index];
             int digit = c - '0';
             if ((uint)digit > 9)
             {
                 digit = (c | 32) - 'a';
-                if ((uint)digit > 5) return false;
+                if ((uint)digit > 5) return OperationStatus.InvalidData;
                 digit += 10;
             }
             value = (value << 4) + digit;
+            // A low surrogate begins with DC..DF. Reject an impossible prefix as soon
+            // as it is known, including when the next stream read would end at EOF.
+            if ((i == 0 && expectLow && digit != 0xD) ||
+                (i == 1 && (value is >= 0xDC and <= 0xDF) != expectLow))
+                return OperationStatus.InvalidData;
+            index++;
         }
         result = (char)value;
-        return true;
+        return OperationStatus.Done;
     }
 
     /// <summary>Compares a validated property token against a decoded ordinal UTF-8 name.</summary>
@@ -288,7 +345,7 @@ public ref partial struct ProjectionReader
             if (!expectedUtf8.StartsWith(rawName[..slash])) return false;
             expectedUtf8 = expectedUtf8[slash..];
             int consumed = slash + 1;
-            if (!TryReadEscape(rawName, ref consumed, out var rune)) return false;
+            if (DecodeEscape(rawName, ref consumed, out var rune) != OperationStatus.Done) return false;
             int length = rune.EncodeToUtf8(encoded);
             if (!expectedUtf8.StartsWith(encoded[..length])) return false;
             expectedUtf8 = expectedUtf8[length..];
@@ -315,7 +372,7 @@ public ref partial struct ProjectionReader
         var bytes = input[position..];
         if (bytes.StartsWith("true"u8)) { position += 4; return true; }
         if (bytes.StartsWith("false"u8)) { position += 5; return false; }
-        Fail();
+        FailScalar();
         return false;
     }
 

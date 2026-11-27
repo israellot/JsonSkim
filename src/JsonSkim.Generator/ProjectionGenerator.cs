@@ -20,14 +20,16 @@ public sealed partial class ProjectionGenerator : IIncrementalGenerator
     private const int IndexedDispatchThreshold = 32;
 
     private sealed partial class Binder(INamedTypeSymbol context, Compilation compilation, FrameworkTypes framework,
-        BindingRun run, CancellationToken cancellationToken)
+        BindingRun run, Action<ISymbol> reportInvalidName, CancellationToken cancellationToken)
     {
         private readonly List<ITypeSymbol> readers = new();
         private readonly Dictionary<ITypeSymbol, int> readerIds = new(SymbolEqualityComparer.Default);
         private readonly List<(int Parent, ISymbol Via)> origins = new();
         private int emittingReader = -1;
 
-        public ParserPlan Build(string header, ITypeSymbol[] types)
+        private int invalidNameCount;
+
+        public ParserPlan? Build(string header, ITypeSymbol[] types)
         {
             var roots = new PlanList<Root>(types.Select(type => new Root(TypeName(type), BindRead(type, type))));
             var contracts = new List<Reader>();
@@ -38,7 +40,7 @@ public sealed partial class ProjectionGenerator : IIncrementalGenerator
                 emittingReader = i;
                 contracts.Add(GetReader(readers[i]));
             }
-            return new ParserPlan(context.Name, header, roots, new(contracts));
+            return invalidNameCount == 0 ? new ParserPlan(context.Name, header, roots, new(contracts)) : null;
         }
 
         private Reader BindReader(ITypeSymbol type)

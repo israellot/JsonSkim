@@ -171,8 +171,11 @@ public sealed partial class ProjectionGenerator
             run.Surface.IncludeGlobalImports(dependencies);
             dependencies.Observe(type, members: true, run.Surface);
             run.ContractBound?.Invoke(type);
+            int errorsBefore = invalidNameCount;
             var reader = BindReader(type);
-            run.Save(name, new CachedReader(reader, recording.ToArray(), dependencies));
+            // A reader with an invalid name is not kept, so the next run binds it and reports the name again.
+            if (invalidNameCount == errorsBefore)
+                run.Save(name, new CachedReader(reader, recording.ToArray(), dependencies));
             recording = null;
             dependencies = null;
             return reader;

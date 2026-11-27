@@ -1,31 +1,50 @@
 using System.Text.Json;
 using ProjectionConformance;
 
-var paths = Directory.EnumerateFiles(args.Single(), "*.json");
-int accepted = 0, rejected = 0;
-foreach (string path in paths)
+var paths = Directory.GetFiles(args.Single(), "*.json");
+Verify("span", json => JsonSkimParser.Deserialize<ProjectionProbe>(json, maxDepth: 1024));
+Verify("short-read stream", json =>
 {
-    string name = Path.GetFileName(path);
-    bool valid = name.StartsWith("y_", StringComparison.Ordinal);
-    if (!valid && !name.StartsWith("n_", StringComparison.Ordinal)) continue;
+    using var stream = new ShortReadStream(json);
+    return JsonSkimParser.Deserialize<ProjectionProbe>(stream, maxDepth: 1024);
+});
 
-    // Exercise a skipped subtree, then confirm the next selected property is read.
-    byte[] json = [.. """{"Before":1,"unknown":"""u8, .. File.ReadAllBytes(path), .. ""","After":2}"""u8];
-    try
+int selected = paths.Where(path => Path.GetFileName(path).StartsWith("y_", StringComparison.Ordinal))
+    .Count(path => SelectedRoots.Verify(Path.GetFileName(path), File.ReadAllBytes(path)));
+if (selected != 81) throw new InvalidDataException($"Expected 81 selected root cases, found {selected}.");
+Console.WriteLine($"Selected scalar and array roots: {selected} compared to System.Text.Json through span and stream.");
+
+void Verify(string reader, Func<byte[], ProjectionProbe?> decode)
+{
+    int accepted = 0, rejected = 0;
+    foreach (string path in paths)
     {
-        var probe = JsonSkimParser.Deserialize<ProjectionProbe>(json, maxDepth: 1024);
-        if (!valid || probe is not { Before: 1, After: 2 })
-            throw new InvalidDataException($"Unexpected projection result on {name}.");
-        accepted++;
+        string name = Path.GetFileName(path);
+        bool valid = name.StartsWith("y_", StringComparison.Ordinal);
+        if (!valid && !name.StartsWith("n_", StringComparison.Ordinal)) continue;
+
+        // A valid skip must leave the cursor at the following selected property.
+        byte[] json = [.. """{"Before":1,"unknown":"""u8, .. File.ReadAllBytes(path), .. ""","After":2}"""u8];
+        try
+        {
+            if (decode(json) is not { Before: 1, After: 2 } || !valid)
+                throw new InvalidDataException($"Unexpected {reader} result on {name}.");
+            accepted++;
+        }
+        catch (JsonException) when (!valid)
+        {
+            rejected++;
+        }
     }
-    catch (JsonException) when (!valid)
-    {
-        rejected++;
-    }
+    if (accepted != 95 || rejected != 188)
+        throw new InvalidDataException($"Unexpected {reader} counts: {accepted} valid, {rejected} invalid.");
+    Console.WriteLine($"{reader}: {accepted} accepted, {rejected} rejected.");
 }
-if (accepted != 95 || rejected != 188)
-    throw new InvalidDataException($"Unexpected pinned projection fixture counts: {accepted} valid, {rejected} invalid.");
-Console.WriteLine($"Projection matched {accepted + rejected} required cases ({accepted} accepted, {rejected} rejected).");
+
+internal sealed class ShortReadStream(byte[] input) : MemoryStream(input)
+{
+    public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, Math.Min(count, 3));
+}
 
 internal sealed class ProjectionProbe
 {
