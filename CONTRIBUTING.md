@@ -21,7 +21,7 @@ When changing a parser or generator, add a regression case covering the affected
 DOTNET_EnableHWIntrinsic=0 dotnet test -c Release --no-build
 ```
 
-For changes to generator caching, use the [incremental generation benchmark](tools/benchmarks/GeneratorEdits/README.md) to measure emitter runs, elapsed time, and allocations.
+For changes to the generator pipeline, use the [incremental generation benchmark](tools/benchmarks/GeneratorEdits/README.md) to measure emitter runs, elapsed time, and allocations.
 
 For allocation-sensitive changes, run `dotnet run -c Release --project benchmarks/RequestKey -- --verify`. For changes affecting trimming or generated code, CI also runs `bash tools/test-jsonskim-package.sh --native-aot` on Linux with the native build toolchain installed.
 

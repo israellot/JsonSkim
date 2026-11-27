@@ -7,8 +7,6 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="JsonSkim.Tests" />
-    <InternalsVisibleTo Include="GeneratorEdits" />
     <AdditionalFiles Include="AnalyzerReleases.*.md" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" PrivateAssets="all" />
   </ItemGroup>

@@ -49,7 +49,7 @@ public partial class GeneratorDiagnosticTests
     }
 
     [Fact]
-    public void MovingAConcreteCallKeepsTheCachedContract()
+    public void MovingAConcreteCallSkipsEmission()
     {
         const string source = """
             record Row(int Id);
@@ -57,15 +57,9 @@ public partial class GeneratorDiagnosticTests
             """;
         var tree = CSharpSyntaxTree.ParseText(source);
         var input = ConsumerCompilation(tree);
-        var bound = new List<string>();
-        GeneratorDriver driver = CSharpGeneratorDriver.Create([new ProjectionGenerator(t => bound.Add(t.Name)).AsSourceGenerator()],
-            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
-        driver = driver.RunGenerators(input);
-        Assert.Equal(["Row"], bound);
-        bound.Clear();
+        var driver = TrackingDriver().RunGenerators(input);
         driver = driver.RunGenerators(input.ReplaceSyntaxTree(tree, CSharpSyntaxTree.ParseText("\n" + source)));
         Assert.Empty(driver.GetRunResult().Diagnostics);
-        Assert.Empty(bound);
         Assert.Equal(IncrementalStepRunReason.Cached, EmissionReason(driver));
     }
 
@@ -81,7 +75,7 @@ public partial class GeneratorDiagnosticTests
     }
 
     [Fact]
-    public void CachedInheritedFieldResolvesNullableDictionaryValueAfterAnotherRootIsAdded()
+    public void InheritedFieldResolvesNullableDictionaryValueAfterAnotherRootIsAdded()
     {
         var tree = CSharpSyntaxTree.ParseText("""
             using JsonSkim;

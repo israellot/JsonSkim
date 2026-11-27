@@ -21,11 +21,10 @@ public sealed partial class ProjectionGenerator
     /// <inheritdoc/>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var cache = new BindingCache(contractBound);
         var rootNamespace = context.AnalyzerConfigOptionsProvider.Select(static (options, _) =>
             options.GlobalOptions.TryGetValue("build_property.RootNamespace", out var ns) ? ns : "");
         var project = context.CompilationProvider.Combine(rootNamespace)
-            .Select((input, token) => new ParserProject(input.Left, input.Right, cache.Inspect(input.Left, input.Right, token)));
+            .Select(static (input, _) => new ParserProject(input.Left, input.Right));
         var models = context.SyntaxProvider.ForAttributeWithMetadataName(Marker,
             static (node, _) => node is BaseTypeDeclarationSyntax,
             static (ctx, _) => MetadataName((INamedTypeSymbol)ctx.TargetSymbol))
@@ -34,27 +33,24 @@ public sealed partial class ProjectionGenerator
             static (node, _) => node is GenericNameSyntax { Identifier.ValueText: "Deserialize" or "EnumerateArray", Arity: 1 },
             static (ctx, _) => (GenericNameSyntax)ctx.Node)
             .Combine(project)
-            .Select(static (input, token) => input.Right.Inputs.Calls.Discover(input.Left, input.Right, token))
+            .Select(static (input, token) => DiscoverCall(input.Left, input.Right.Facade, token))
             .Where(static site => site != null)
             .Select(static (site, _) => site!);
-        var callTypes = calls.Select(static (site, _) => site.Type).WithTrackingName("ConcreteCallType")
-            .Collect().Select(static (types, _) => new PlanList<string>(types.Distinct().OrderBy(t => t, StringComparer.Ordinal)));
-        var discoveries = models.Collect().Combine(calls.Collect()).Combine(callTypes);
-        var generation = project.Combine(discoveries).Select((input, token) =>
+        var generation = project.Combine(models.Collect()).Combine(calls.Collect()).Select(static (input, token) =>
         {
-            var (project, ((models, calls), types)) = input;
+            var ((project, models), calls) = input;
             var diagnostics = ImmutableArray.CreateBuilder<Diagnostic>();
-            var run = new BindingRun(project.Inputs);
-            var plan = run.ReusePlan(types);
-            if (plan == null && project.Facade is { } facade)
+            ParserPlan? plan = null;
+            if (project.Facade is { } facade)
             {
                 if (facade.Error is { } error) diagnostics.Add(error);
-                else plan = BindParser(facade, calls, models, diagnostics, run, token);
+                else plan = BindParser(facade, calls, models, diagnostics, token);
             }
-            cache.Complete(run, diagnostics.Count == 0 ? plan : null, types, token);
             return (Plan: plan, Diagnostics: diagnostics.ToImmutable());
         });
 
+        // A plan holds no symbols or locations, so an edit that leaves the contract
+        // unchanged produces an equal plan and Roslyn skips the emitter.
         var plans = generation.Select(static (result, _) => result.Plan).WithTrackingName("ParserContract");
         var files = plans.Select(static (plan, cancellationToken) => plan == null ? null :
             new GeneratedFile(plan.Name + ".g.cs", new Emitter(plan.Name, cancellationToken).GenerateParser(plan)))
@@ -69,9 +65,8 @@ public sealed partial class ProjectionGenerator
 
     private sealed record GeneratedFile(string Hint, string Source);
 
-    private sealed class ParserProject(Compilation compilation, string ns, BindingInputs inputs)
+    private sealed class ParserProject(Compilation compilation, string ns)
     {
-        public BindingInputs Inputs { get; } = inputs;
         private readonly Lazy<ParserFacade?> facade = new(() => CreateFacade(compilation, ns));
         public ParserFacade? Facade => facade.Value;
     }
@@ -184,7 +179,7 @@ public sealed partial class ProjectionGenerator
     }
 
     private static ParserPlan BindParser(ParserFacade facade, ImmutableArray<CallSite> calls, ImmutableArray<string> models,
-        ImmutableArray<Diagnostic>.Builder diagnostics, BindingRun run, CancellationToken cancellationToken)
+        ImmutableArray<Diagnostic>.Builder diagnostics, CancellationToken cancellationToken)
     {
         var compilation = facade.Compilation;
         var framework = new FrameworkTypes(compilation);
@@ -229,8 +224,8 @@ public sealed partial class ProjectionGenerator
         }
         catch (ContractException)
         {
-            // Shared nested readers are bound once on a successful build. Only on error
-            // isolate the contracts so an invalid dependency cannot suppress unrelated roots.
+            // Roots share one binder on a successful build. Only on error isolate the
+            // contracts so an invalid dependency cannot suppress unrelated roots.
             var valid = new List<ITypeSymbol>();
             foreach (var root in ordered)
             {
@@ -252,7 +247,7 @@ public sealed partial class ProjectionGenerator
         }
 
         ParserPlan Bind(ITypeSymbol[] types) =>
-            new Binder(facade.Parser!, compilation, framework, run, cancellationToken).Build(facade.Header, types);
+            new Binder(facade.Parser!, compilation, framework, cancellationToken).Build(facade.Header, types);
 
         void AddRoot(ITypeSymbol root, Location location)
         {

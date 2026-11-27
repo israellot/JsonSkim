@@ -25,8 +25,7 @@ foreach (string workload in new[] { "Unrelated body", "Unrelated body (calls)", 
     var edited = Edit(0);
     var compilation = CSharpCompilation.Create("Consumer", [models, edited], references,
         new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-    int bindings = 0;
-    GeneratorDriver driver = CSharpGeneratorDriver.Create([new ProjectionGenerator(_ => bindings++).AsSourceGenerator()],
+    GeneratorDriver driver = CSharpGeneratorDriver.Create([new ProjectionGenerator().AsSourceGenerator()],
         driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
     driver = driver.RunGenerators(compilation);
     var elapsed = new List<double>();
@@ -37,7 +36,6 @@ foreach (string workload in new[] { "Unrelated body", "Unrelated body (calls)", 
         var next = Edit(i);
         compilation = compilation.ReplaceSyntaxTree(edited, next);
         edited = next;
-        if (i == warmups + 1) bindings = 0;
         long bytes = GC.GetAllocatedBytesForCurrentThread();
         long start = Stopwatch.GetTimestamp();
         driver = driver.RunGenerators(compilation);
@@ -54,6 +52,6 @@ foreach (string workload in new[] { "Unrelated body", "Unrelated body (calls)", 
     }
     elapsed.Sort();
     allocations.Sort();
-    Console.WriteLine($"{workload}: {bindings} reader binds, {emissions}/{samples} emissions, " +
+    Console.WriteLine($"{workload}: {emissions}/{samples} emissions, " +
         $"{(elapsed[samples / 2 - 1] + elapsed[samples / 2]) / 2:F2} ms median, {(allocations[samples / 2 - 1] + allocations[samples / 2]) / (2 * 1048576.0):F2} MiB median.");
 }
