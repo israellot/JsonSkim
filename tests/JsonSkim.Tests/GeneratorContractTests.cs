@@ -129,6 +129,49 @@ public partial class GeneratorDiagnosticTests
         Assert.True(read(json, true));
     }
 
+    [Theory]
+    [InlineData("public Choice(U value) => Value = default;")]
+    [InlineData("[System.Runtime.CompilerServices.OverloadResolutionPriority(1)] public Choice(object value) => Value = default;")]
+    [InlineData("[System.Runtime.CompilerServices.OverloadResolutionPriority(1)] public Choice(object value, int extra = 0) => Value = default;")]
+    [InlineData("[System.Runtime.CompilerServices.OverloadResolutionPriority(1)] public Choice(object value, params int[] rest) => Value = default;")]
+    public void ClosedGenericConstructorCallsPreserveTheSelectedSymbol(string competingOverload)
+    {
+        var consumer = CompileConsumer($$""""
+            using System.Text.Json.Serialization;
+            public class Choice<T,U>
+            {
+                public T Value { get; }
+                [JsonConstructor] public Choice(T value) => Value = value;
+                {{competingOverload}}
+            }
+            public static class Consumer
+            {
+                public static int Read() => JsonSkimParser.Deserialize<Choice<int,int>>("""{"Value":42}""").Value;
+            }
+            """");
+        Assert.Equal(42, consumer.GetMethod("Read")!.CreateDelegate<Func<int>>()());
+    }
+
+    [Fact]
+    public void ConstructorPriorityCannotOverrideJsonConstructorOnANonGenericModel()
+    {
+        var consumer = CompileConsumer(""""
+            using System.Runtime.CompilerServices;
+            using System.Text.Json.Serialization;
+            public class Choice
+            {
+                public int Value { get; }
+                [JsonConstructor] public Choice(int value) => Value = value;
+                [OverloadResolutionPriority(1)] public Choice(object value) => Value = -1;
+            }
+            public static class Consumer
+            {
+                public static int Read() => JsonSkimParser.Deserialize<Choice>("""{"Value":42}""").Value;
+            }
+            """");
+        Assert.Equal(42, consumer.GetMethod("Read")!.CreateDelegate<Func<int>>()());
+    }
+
     [Fact]
     public void OptionalConstructorConstantsSurviveOmittedMembers()
     {

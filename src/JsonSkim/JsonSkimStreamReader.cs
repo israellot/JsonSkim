@@ -11,11 +11,14 @@ namespace JsonSkim;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public sealed class JsonSkimStreamReader
 {
-    private const int InitialContainerStackSize = 64;
     private readonly Stream source;
     private readonly int maxDepth;
     private readonly byte[] buffer = new byte[8192];
-    private readonly ArrayBufferWriter<byte> token = new();
+    private const int InitialContainerStackSize = 64;
+    // Keep routine tokens reusable without retaining outliers in a long-lived sequence.
+    private const int MaxRetainedTokenCapacity = 64 * 1024;
+    private ArrayBufferWriter<byte> token = new();
+    private int enumerationStarted;
     private int offset, end, depth;
     private long bufferStart;
     private bool eof;
@@ -34,7 +37,15 @@ public sealed class JsonSkimStreamReader
     }
 
     [DoesNotReturn]
-    private void Fail() => throw new JsonException($"Unexpected JSON at byte {bufferStart + offset}.");
+    private void Fail()
+    {
+        long position = bufferStart + offset;
+        // At a grammar error a non-ASCII byte may itself be malformed, even
+        // outside a string. Preserve the syntax-error position for valid runes.
+        if (offset < end && buffer[offset] >= 0x80)
+            ReadUtf8Sequence(stackalloc byte[4]);
+        throw new JsonException($"Unexpected JSON at byte {position}.");
+    }
 
     /// <summary>Reports a missing required property at the end of the current object.</summary>
     [DoesNotReturn]
@@ -86,6 +97,15 @@ public sealed class JsonSkimStreamReader
 
     /// <summary>Enters the array at the cursor.</summary>
     public void BeginArray() => Begin('[');
+    /// <summary>Claims the forward-only cursor for one enumeration and enters its top-level array.</summary>
+    /// <exception cref="InvalidOperationException">Enumeration has already started on this cursor.</exception>
+    public void BeginArrayEnumeration()
+    {
+        if (Interlocked.Exchange(ref enumerationStarted, 1) != 0)
+            throw new InvalidOperationException("A JsonSkim stream array can only be enumerated once.");
+        BeginArray();
+    }
+
     /// <summary>Enters the object at the cursor.</summary>
     public void BeginObject() => Begin('{');
 
@@ -137,12 +157,19 @@ public sealed class JsonSkimStreamReader
     {
         NextToken();
         token.ResetWrittenCount();
-        // Only names small enough to match a selected member need to survive a refill.
-        bool fits = StringToken(maxRawLength, out escaped);
-        Colon();
-        if (fits) return token.WrittenSpan;
-        escaped = false;
-        return [(byte)0xFF]; // Cannot match any UTF-8 property name, including the empty name.
+        try
+        {
+            // Only names small enough to match a selected member need to survive a refill.
+            bool fits = StringToken(maxRawLength, out escaped);
+            Colon();
+            if (fits) return token.WrittenSpan;
+            escaped = false;
+            return [(byte)0xFF]; // Cannot match any UTF-8 property name, including the empty name.
+        }
+        finally
+        {
+            ReleaseOversizedToken();
+        }
     }
 
     private void Capture(ReadOnlySpan<byte> chunk, ref int remaining)
@@ -179,46 +206,65 @@ public sealed class JsonSkimStreamReader
                 offset += plain;
                 continue;
             }
+            if (c >= 0x80)
+            {
+                int bytes = ReadUtf8Sequence(special);
+                Capture(special[..bytes], ref limit);
+                continue;
+            }
             offset++;
             if (c == '"') return limit >= 0;
-            special[0] = (byte)c;
-            int length;
-            if (c == '\\')
-            {
-                escaped = true;
-                ReadExactly(special[1..2]);
-                length = 2;
-                if (special[1] == 'u')
-                {
-                    ReadExactly(special[2..6]);
-                    length = 6;
-                    if ((special[2] | 32) == 'd' && (special[3] is (byte)'8' or (byte)'9' || (special[3] | 32) is 'a' or 'b'))
-                    {
-                        ReadExactly(special[6..12]);
-                        length = 12;
-                    }
-                }
-                int index = 1;
-                if (!JsonSkimReader.TryReadEscape(special[..length], ref index, out _)) Fail();
-            }
-            else
-            {
-                length = c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
-                ReadExactly(special[1..length]);
-                if (Rune.DecodeFromUtf8(special[..length], out _, out _) != OperationStatus.Done) Fail();
-            }
+            escaped = true;
+            int length = ReadEscape(special);
             Capture(special[..length], ref limit);
         }
     }
 
-    private void ReadExactly(Span<byte> destination)
+    // The caller is positioned at a non-ASCII lead byte. Decode in place when
+    // possible, keeping the lead's absolute offset if the sequence spans reads.
+    private int ReadUtf8Sequence(Span<byte> scratch)
     {
-        for (int i = 0; i < destination.Length; i++)
+        long start = bufferStart + offset;
+        var available = buffer.AsSpan(offset, end - offset);
+        var status = Rune.DecodeFromUtf8(available, out _, out int length);
+        if (status == OperationStatus.Done)
         {
-            int value = Peek();
-            if (value < 0) Fail();
-            destination[i] = (byte)value;
-            offset++;
+            available[..length].CopyTo(scratch);
+            offset += length;
+            return length;
+        }
+        if (status == OperationStatus.NeedMoreData)
+        {
+            available.CopyTo(scratch);
+            length = available.Length;
+            offset = end;
+            while (Peek() >= 0)
+            {
+                scratch[length++] = buffer[offset++];
+                status = Rune.DecodeFromUtf8(scratch[..length], out _, out _);
+                if (status == OperationStatus.Done) return length;
+                if (status != OperationStatus.NeedMoreData) break;
+            }
+        }
+        throw Utf8Validator.InvalidSequence(start);
+    }
+
+    // A complete escape, including a surrogate pair, fits in twelve bytes. Only
+    // advance over the bytes the decoder accepted; the rest belong to the next token.
+    private int ReadEscape(Span<byte> scratch)
+    {
+        scratch[0] = (byte)'\\';
+        int buffered = 1;
+        while (true)
+        {
+            int take = Math.Min(end - offset, scratch.Length - buffered);
+            buffer.AsSpan(offset, take).CopyTo(scratch[buffered..]);
+            int index = 1;
+            var status = JsonSkimReader.DecodeEscape(scratch[..(buffered + take)], ref index, out _);
+            offset += index - buffered;
+            if (status == OperationStatus.Done) return index;
+            if (status == OperationStatus.InvalidData || Peek() < 0) Fail();
+            buffered = index;
         }
     }
 
@@ -228,8 +274,20 @@ public sealed class JsonSkimStreamReader
         token.ResetWrittenCount();
         int first = NextToken();
         long tokenStart = bufferStart + offset;
-        Scalar(first, capture: true);
-        return new JsonSkimReader(token.WrittenSpan, maxDepth, tokenStart);
+        try
+        {
+            Scalar(first, capture: true);
+            return new JsonSkimReader(token.WrittenSpan, maxDepth, tokenStart);
+        }
+        finally
+        {
+            ReleaseOversizedToken();
+        }
+    }
+
+    private void ReleaseOversizedToken()
+    {
+        if (token.Capacity > MaxRetainedTokenCapacity) token = new();
     }
 
     private void Scalar(int first, bool capture)
@@ -254,6 +312,7 @@ public sealed class JsonSkimStreamReader
         if (capture) token.Write(literal);
     }
 
+    // NumberGrammarTests also runs these grammar and delimiter cases against the span scanner.
     private void Number(bool capture)
     {
         if (Peek() == '-') Take();

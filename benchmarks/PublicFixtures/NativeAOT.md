@@ -17,6 +17,23 @@ Median microseconds per complete document or batch. The native hosts were an App
 
 JsonSkim had the lowest Native AOT median for all six workloads on both machines.
 
+## Native AOT elapsed-time change from tiered JIT
+
+Percentage change is (AOT median / JIT median − 1) × 100. Positive values mean Native AOT took longer.
+
+| Workload | ARM64 JsonSkim | ARM64 STJ | ARM64 hand-written | x64 JsonSkim | x64 STJ | x64 hand-written |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Best Buy, decode | +26.8% | +25.9% | +45.0% | +5.0% | +24.8% | +44.4% |
+| Best Buy, filter and sort | +26.2% | +40.2% | +43.4% | +5.9% | +25.3% | +47.0% |
+| GitHub events, decode | +11.6% | -5.5% | -14.0% | +3.0% | +19.0% | +12.2% |
+| Update-center, decode | +42.5% | +32.4% | +22.3% | +6.8% | +32.1% | +42.2% |
+| RequestKey, decode | +19.0% | +11.1% | +9.4% | +5.9% | +27.9% | +24.5% |
+| RequestKey, filter and sort | +21.4% | +10.7% | +7.1% | +7.2% | +28.1% | +24.7% |
+
+The ARM64 baseline is the earlier steady-state JIT run on the same M3 Max. On x64, Native AOT ran first and tiered JIT ran immediately afterward on the same EPYC 7763 VM. The earlier public-fixture JIT comparison used a Xeon and is excluded from the x64 percentages. JsonSkim’s measured AOT times were 11.6–42.5% longer on ARM64 and 3.0–7.2% longer on x64. These medians describe warmed execution with the stated configuration.
+
+The [ARM64 update-center investigation](UpdateCenterARM64/README.md) compares the generated assembly, isolates the effect of profile-guided compilation, and measures a follow-up scanner change.
+
 ## Managed allocations
 
 BenchmarkDotNet reported 2 B per Best Buy batch and 1 B per RequestKey batch for both JsonSkim and the hand-written reader under Native AOT. On the M3 Max, the raw allocation counters totaled 2,016 B and 1,344 B respectively across 1,024 invocations. A separate native executable warmed each JsonSkim benchmark method and measured the current thread's allocations across 1,024 more invocations, consuming the results. It measured **0 B total** for both decode and filter-and-sort on each of these fixtures. Best Buy and RequestKey reuse their output storage. GitHub events returns a new array and update-center returns a new dictionary with owned strings.

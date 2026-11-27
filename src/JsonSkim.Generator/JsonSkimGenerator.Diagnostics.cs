@@ -131,6 +131,11 @@ public sealed partial class JsonSkimGenerator
             "JSONSKIM025", "Parser declaration failed",
             "Cannot declare the JsonSkim parser '{0}'",
             "JsonSkim", DiagnosticSeverity.Error, true);
+
+        internal static readonly DiagnosticDescriptor InvalidPropertyName = new(
+            "JSONSKIM026", "Invalid Unicode in JSON property name",
+            "The JSON property name on '{0}' contains an unpaired UTF-16 surrogate",
+            "JsonSkim", DiagnosticSeverity.Error, true);
     }
 
     private sealed class ContractException(ISymbol symbol, DiagnosticDescriptor rule, params object[] arguments) : Exception

@@ -92,6 +92,120 @@ public class GenericParserTests
         }
     }
 
+    [Theory]
+    [InlineData("E228A1")] // Invalid continuation.
+    [InlineData("80")]     // Unexpected continuation.
+    [InlineData("C0AF")]   // Overlong encoding.
+    [InlineData("EDA080")] // Encoded surrogate.
+    [InlineData("F4908080")] // Above U+10FFFF.
+    [InlineData("F09F92")] // Truncated at EOF.
+    public void MalformedUtf8ReportsTheLeadByteAcrossStreamRefills(string hex)
+    {
+        var invalid = Convert.FromHexString(hex);
+        foreach (int chunk in new[] { 1, 2, 3, 8192 })
+        {
+            // Put the lead byte in the last slot before the normal 8 KiB refill.
+            var prefix = Encoding.UTF8.GetBytes("\"" + new string('é', 4095));
+            byte[] bytes = [.. prefix, .. invalid];
+            var span = Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<string>(bytes));
+            Assert.Equal($"Invalid UTF-8 at byte {prefix.Length}.", span.Message);
+            using var stream = new ShortStream(bytes, chunk);
+            Assert.Equal(span.Message, Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<string>(stream)).Message);
+        }
+    }
+
+    [Theory]
+    [InlineData("{\"skip\":\"", "\"}")]
+    [InlineData("{\"", "\":1}")]
+    [InlineData("{\"skip\":", "}")]
+    [InlineData("{\"skip\":\"\\u00", "1\"}")]
+    public void InvalidUtf8InArrayElementsUsesDocumentOffsets(string prefix, string suffix)
+    {
+        byte[] before = Encoding.UTF8.GetBytes("[{}, " + prefix);
+        byte[] bytes = [.. before, 0xe2, 0x28, 0xa1, .. Encoding.UTF8.GetBytes(suffix + "]")];
+        var span = Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<StructKey[]>(bytes));
+        Assert.Equal($"Invalid UTF-8 at byte {before.Length}.", span.Message);
+        using var stream = new ShortStream(bytes, 1);
+        Assert.Equal(span.Message, Assert.Throws<JsonException>(() => JsonSkimParser.EnumerateArray<StructKey>(stream).ToArray()).Message);
+    }
+
+    [Theory]
+    [InlineData("tru")]
+    [InlineData("fals")]
+    [InlineData("nu")]
+    public void InvalidUtf8InLiteralsReportsTheFirstMismatchingByte(string literalPrefix)
+    {
+        // Keep the corruption before ARM64's prevalidated tail. The literal matcher
+        // must report the malformed byte even when the input was not prescanned.
+        foreach (string prefix in new[] { "  ", "{\"skip\":" })
+        {
+            byte[] before = Encoding.UTF8.GetBytes(prefix + literalPrefix);
+            byte[] json = [.. before, 0xff, .. Encoding.UTF8.GetBytes(new string(' ', 200))];
+            using var stream = new ShortStream(json, 2);
+            var expected = $"Invalid UTF-8 at byte {before.Length}.";
+            if (prefix == "  ")
+            {
+                Assert.Equal(expected, Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<bool?>(json)).Message);
+                Assert.Equal(expected, Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<bool?>(stream)).Message);
+            }
+            else
+            {
+                Assert.Equal(expected, Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<StructKey>(json)).Message);
+                Assert.Equal(expected, Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<StructKey>(stream)).Message);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(@"\q", 1)]
+    [InlineData(@"\uG000", 2)]
+    [InlineData(@"\u0G00", 3)]
+    [InlineData(@"\u00G0", 4)]
+    [InlineData(@"\u000G", 5)]
+    [InlineData("\\u01\"", 4)]
+    [InlineData(@"\uDC00", 3)]
+    [InlineData(@"\uD800x", 6)]
+    [InlineData(@"\uD800\x", 7)]
+    [InlineData(@"\uD800\u0041", 8)]
+    [InlineData(@"\uD800\uD800", 9)]
+    [InlineData(@"\uD800\uDC0G", 11)]
+    [InlineData("\\", 1)]
+    [InlineData(@"\u", 2)]
+    [InlineData(@"\u12", 4)]
+    [InlineData(@"\uD800", 6)]
+    [InlineData(@"\uD800\", 7)]
+    [InlineData(@"\uD800\uDC0", 11)]
+    public void MalformedEscapesReportTheOffendingByteOrEndOfInput(string escape, int errorInEscape)
+    {
+        // The backslash falls on the last byte of the 8 KiB stream buffer.
+        string prefix = "\"" + new string('é', 4095);
+        string json = prefix + escape;
+        byte[] bytes = Encoding.UTF8.GetBytes(json);
+        var expected = $"Unexpected JSON at byte {Encoding.UTF8.GetByteCount(prefix) + errorInEscape}.";
+        Assert.Equal(expected, Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<string>(bytes)).Message);
+        Assert.Equal($"Unexpected JSON at character {prefix.Length + errorInEscape}.",
+            Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<string>(json)).Message);
+        foreach (int chunk in new[] { 1, 2, 3, 7, 8192 })
+        {
+            using var stream = new ShortStream(bytes, chunk);
+            Assert.Equal(expected, Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<string>(stream)).Message);
+        }
+    }
+
+    [Theory]
+    [InlineData("{\"")]
+    [InlineData("{\"skip\":\"")]
+    [InlineData("{\"skip\":[{\"")]
+    public void MalformedEscapesInNamesAndIgnoredStringsUseAbsoluteOffsets(string elementPrefix)
+    {
+        string prefix = "[{}, " + elementPrefix + "🚀";
+        var bytes = Encoding.UTF8.GetBytes(prefix + @"\u0G00");
+        var expected = $"Unexpected JSON at byte {Encoding.UTF8.GetByteCount(prefix) + 3}.";
+        Assert.Equal(expected, Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<StructKey[]>(bytes)).Message);
+        using var stream = new ShortStream(bytes, 1);
+        Assert.Equal(expected, Assert.Throws<JsonException>(() => JsonSkimParser.EnumerateArray<StructKey>(stream).ToArray()).Message);
+    }
+
     [Fact]
     public void ArrayDepthIncludesEnvelopeAndSkippedContainers()
     {

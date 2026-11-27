@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Xunit;
@@ -6,6 +7,7 @@ namespace JsonSkim.Tests;
 
 public class NumberGrammarTests
 {
+    internal sealed record Numbers(double Value, int After);
     internal sealed record Widths(byte? B, int I, uint U, decimal D, Int128 Wide, UInt128 UnsignedWide, DayOfWeek Day);
 
     [Theory]
@@ -38,6 +40,72 @@ public class NumberGrammarTests
             Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<int>(" 1.5")).Message);
         Assert.Equal("Unexpected JSON at character 4.",
             Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<int>(" 1e+")).Message);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-0")]
+    [InlineData("7")]
+    [InlineData("-1234567890123456789")]
+    [InlineData("0.000001")]
+    [InlineData("123456789.987654321")]
+    [InlineData("2E0")]
+    [InlineData("-1.5e+12")]
+    [InlineData("1E-09")]
+    public void NumberEndsAtTheNextDelimiter(string token)
+    {
+        // Exercise selected conversion and the validating skip with the same token.
+        var bytes = Encoding.UTF8.GetBytes(
+            $"{{\"Value\":{token},\"ignore\":{token} ,\"array\":[12345678901234567890,7,8,{token}],\"After\":42}}");
+        var expected = new Numbers(double.Parse(token, CultureInfo.InvariantCulture), 42);
+        Assert.Equal(expected, JsonSkimParser.Deserialize<Numbers>(bytes));
+        using var stream = new OneByteStream(bytes);
+        Assert.Equal(expected, JsonSkimParser.Deserialize<Numbers>(stream));
+    }
+
+    [Theory]
+    [InlineData("-", 1)]
+    [InlineData("+1", 0)]
+    [InlineData(".1", 0)]
+    [InlineData("--1", 1)]
+    [InlineData("00", 1)]
+    [InlineData("-01", 2)]
+    [InlineData("1.", 2)]
+    [InlineData("1.e2", 2)]
+    [InlineData("1.2.3", 3)]
+    [InlineData("1e2e3", 3)]
+    [InlineData("12x", 2)]
+    [InlineData("1e", 2)]
+    [InlineData("1E+", 3)]
+    [InlineData("1e-", 3)]
+    [InlineData("1e+-2", 3)]
+    [InlineData("12345678901234567890e.", 21)]
+    public void InvalidNumberReportsItsFirstSyntaxError(string token, int relativeOffset)
+    {
+        var contexts = new (string Prefix, string Suffix)[]
+        {
+            ("", ""),
+            ("{\"Value\":", ",\"After\":42}"),
+            ("{\"ignore\":", ",\"After\":42}"),
+            ("{\"ignore\":[12345678901234567890,7,8,", "],\"After\":42}")
+        };
+        foreach (var (prefix, suffix) in contexts)
+        {
+            string json = prefix + token + suffix;
+            byte[] bytes = Encoding.UTF8.GetBytes(json);
+            var expected = $"Unexpected JSON at byte {prefix.Length + relativeOffset}.";
+            using var stream = new OneByteStream(bytes);
+            if (prefix.Length == 0)
+            {
+                Assert.Equal(expected, Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<double>(bytes)).Message);
+                Assert.Equal(expected, Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<double>(stream)).Message);
+            }
+            else
+            {
+                Assert.Equal(expected, Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<Numbers>(bytes)).Message);
+                Assert.Equal(expected, Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<Numbers>(stream)).Message);
+            }
+        }
     }
 
     private sealed class OneByteStream(byte[] input) : MemoryStream(input)

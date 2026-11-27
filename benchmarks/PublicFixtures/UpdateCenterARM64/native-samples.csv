@@ -1,0 +1,114 @@
+runtime,total_main_thread,exclusive_symbol,samples,percent
+aot,4918,UpdateProbe_PublicFixtureStudy_SkimContext____SimdJsonRead6,1122,22.81
+aot,4918,JsonSkim_JsonSkim_ProjectionReader__ReadRawString_0,928,18.87
+aot,4918,JsonSkim_JsonSkim_ProjectionReader__SkipContainer,844,17.16
+aot,4918,JsonSkim_JsonSkim_ProjectionReader__SkipValue,542,11.02
+aot,4918,S_P_CoreLib_System_SpanHelpers__SequenceEqual,253,5.14
+aot,4918,JsonSkim_JsonSkim_ProjectionReader__SkipOrReuseContainer,203,4.13
+aot,4918,S_P_CoreLib_System_Text_Ascii__GetIndexOfFirstNonAsciiByte_Intrinsified,193,3.92
+aot,4918,S_P_CoreLib_System_Collections_Generic_Dictionary_2<System___Canon__UpdateProbe_PublicFixtureStudy_PluginVersion>__TryInsert,110,2.24
+aot,4918,S_P_CoreLib_System_Text_Ascii__WidenAsciiToUtf16,108,2.2
+aot,4918,String__GetNonRandomizedHashCode,93,1.89
+aot,4918,JsonSkim_JsonSkim_ProjectionReader__ReadString,71,1.44
+aot,4918,UpdateProbe_PublicFixtureStudy_SkimContext____SimdJsonRead4,57,1.16
+aot,4918,S_P_CoreLib_System_Text_UTF8Encoding__GetChars_0,47,0.96
+aot,4918,RhNewString,40,0.81
+aot,4918,S_P_CoreLib_System_Text_UTF8Encoding__GetCharCount_0,38,0.77
+aot,4918,<deduplicated_symbol>,35,0.71
+aot,4918,S_P_CoreLib_System_Collections_Generic_Dictionary_2<System___Canon__UpdateProbe_PublicFixtureStudy_PluginVersion>__Resize_0,32,0.65
+aot,4918,_platform_memset,27,0.55
+aot,4918,S_P_CoreLib_System_Text_Unicode_Utf8Utility__GetPointerToFirstInvalidByte,25,0.51
+aot,4918,JsonSkim_JsonSkim_ProjectionReader__TryReadNull,24,0.49
+aot,4918,S_P_CoreLib_System_Text_Unicode_Utf8Utility__TranscodeToUtf16,22,0.45
+aot,4918,_tlv_get_addr,16,0.33
+aot,4918,mach_msg2_trap,11,0.22
+aot,4918,JsonSkim_JsonSkim_ProjectionReader__TryReadEscape,10,0.2
+aot,4918,RhBulkMoveWithWriteBarrier,9,0.18
+aot,4918,WKS::gc_heap::plan_phase(int),8,0.16
+aot,4918,"WKS::gc_heap::relocate_survivor_helper(unsigned char*, unsigned char*)",8,0.16
+aot,4918,"WKS::GCHeap::Alloc(gc_alloc_context*, unsigned long, unsigned int)",4,0.08
+aot,4918,RhpInterfaceDispatchAVLocation1,4,0.08
+aot,4918,"WKS::gc_heap::soh_try_fit(int, unsigned long, alloc_context*, unsigned int, int, int*, int*)",4,0.08
+aot,4918,"WKS::introsort::introsort_loop(unsigned char**, unsigned char**, int)",3,0.06
+aot,4918,GcSlotDecoder<ARM64GcInfoEncoding>::DecodeSlotTable(BitStreamReader&),2,0.04
+aot,4918,"WKS::gc_heap::mark_through_cards_for_segments(void (*)(unsigned char**), int)",2,0.04
+aot,4918,"WKS::gc_heap::make_unused_array(unsigned char*, unsigned long, int, int)",2,0.04
+aot,4918,_kernelrpc_mach_vm_deallocate_trap,2,0.04
+aot,4918,"WKS::gc_heap::mark_object_simple1(unsigned char*, unsigned char*)",2,0.04
+aot,4918,RhpNewArrayFast,2,0.04
+aot,4918,UpdateProbe_PublicFixtureStudy_SkimContext____SimdJsonRead2,1,0.02
+aot,4918,"WKS::gc_heap::try_allocate_more_space(alloc_context*, unsigned long, unsigned int, int)",1,0.02
+aot,4918,"ScanConsecutiveHandlesWithUserData(Object**, Object**, ScanCallbackInfo*, unsigned long*)",1,0.02
+aot,4918,WKS::gc_heap::mark_object_simple(unsigned char**),1,0.02
+aot,4918,"WKS::gc_heap::mark_through_cards_for_uoh_objects(void (*)(unsigned char**), int, int)",1,0.02
+aot,4918,"QuickSegmentIterator(HandleTable*, TableSegment*, CrstHolderWithState*)",1,0.02
+aot,4918,_kernelrpc_mach_port_deallocate_trap,1,0.02
+aot,4918,"WKS::gc_heap::adjust_limit_clr(unsigned char*, unsigned long, unsigned long, alloc_context*, unsigned int, WKS::heap_segment*, int, int)",1,0.02
+aot,4918,TGcInfoDecoder<ARM64GcInfoEncoding>::PredecodeFatHeader(int),1,0.02
+aot,4918,JsonSkim_JsonSkim_ProjectionUtf8__IsValidStringBlock,1,0.02
+aot,4918,S_P_CoreLib_System_Collections_Generic_NonRandomizedStringEqualityComparer_OrdinalComparer__GetHashCode,1,0.02
+aot,4918,"libunwind::LocalAddressSpace::getULEB128(unsigned long&, unsigned long)",1,0.02
+aot,4918,S_P_CoreLib_System_Collections_HashHelpers__GetPrime,1,0.02
+aot,4918,"WKS::gc_heap::compact_plug(unsigned char*, unsigned long, int, WKS::gc_heap::compact_args*)",1,0.02
+aot,4918,System_Console_System_ConsolePal__Write,1,0.02
+jit,4932,valuetype PublicFixtureStudy.PluginVersion [UpdateProbe] PublicFixtureStudy.SkimContext::__SimdJsonRead6(valuetype [JsonSkim]JsonSkim.ProjectionReader&)[OptimizedTier1],2694,54.62
+jit,4932,instance void [JsonSkim] JsonSkim.ProjectionReader::SkipContainer()[OptimizedTier1],908,18.41
+jit,4932,instance void [JsonSkim] JsonSkim.ProjectionReader::SkipOrReuseContainer()[OptimizedTier1],445,9.02
+jit,4932,"uint8* [System.Private.CoreLib] System.Text.Unicode.Utf8Utility::GetPointerToFirstInvalidByte(uint8*,int32,int32&,int32&)[OptimizedTier1]",157,3.18
+jit,4932,"valuetype System.Buffers.OperationStatus [System.Private.CoreLib] System.Text.Unicode.Utf8Utility::TranscodeToUtf16(uint8*,int32,char*,int32,uint8*&,char*&)[OptimizedTier1]",141,2.86
+jit,4932,"class [System.Collections]System.Collections.Generic.Dictionary`2<string,valuetype PublicFixtureStudy.PluginVersion> [UpdateProbe] PublicFixtureStudy.SkimContext::__SimdJsonRead4(valuetype [JsonSkim]JsonSkim.ProjectionReader&)[OptimizedTier1]",105,2.13
+jit,4932,"instance bool [System.Private.CoreLib] System.Collections.Generic.Dictionary`2[System.__Canon,PublicFixtureStudy.PluginVersion]::TryInsert(!0,!1,valuetype System.Collections.Generic.InsertionBehavior)[OptimizedTier1]",89,1.8
+jit,4932,instance valuetype [System.Runtime]System.ReadOnlySpan`1<uint8> [JsonSkim] JsonSkim.ProjectionReader::ReadRawString(bool&)[OptimizedTier1],77,1.56
+jit,4932,_platform_memset,36,0.73
+jit,4932,stub InitThreadManagerPerfMapData<JIT_CopiedWriteBarriers>,36,0.73
+jit,4932,GetThreadEEAllocContext,30,0.61
+jit,4932,"instance void [System.Private.CoreLib] System.Collections.Generic.Dictionary`2[System.__Canon,PublicFixtureStudy.PluginVersion]::Resize()[OptimizedTier1]",28,0.57
+jit,4932,RhNewString,25,0.51
+jit,4932,instance void [JsonSkim] JsonSkim.ProjectionReader::SkipWhitespace()[OptimizedTier1],20,0.41
+jit,4932,mach_msg2_trap,17,0.34
+jit,4932,_tlv_get_addr,15,0.3
+jit,4932,"InlinedMemmoveGCRefsHelper(void*, void const*, unsigned long)",11,0.22
+jit,4932,"WKS::gc_heap::relocate_survivor_helper(unsigned char*, unsigned char*)",8,0.16
+jit,4932,"bool [JsonSkim] JsonSkim.ProjectionReader::TryReadEscape(valuetype [System.Runtime]System.ReadOnlySpan`1<uint8>,int32&,valuetype [System.Runtime]System.Text.Rune&)[OptimizedTier1]",8,0.16
+jit,4932,instance void [JsonSkim] JsonSkim.ProjectionReader::AfterName()[OptimizedTier1],8,0.16
+jit,4932,"instance int32 [System.Private.CoreLib] System.Text.UTF8Encoding::GetChars(uint8*,int32,char*,int32)[OptimizedTier1]",6,0.12
+jit,4932,WKS::gc_heap::plan_phase(int),5,0.1
+jit,4932,WKS::gc_heap::mark_object_simple(unsigned char**),4,0.08
+jit,4932,"WKS::gc_heap::mark_object_simple1(unsigned char*, unsigned char*)",4,0.08
+jit,4932,_kernelrpc_mach_port_deallocate_trap,4,0.08
+jit,4932,"WKS::gc_heap::soh_try_fit(int, unsigned long, alloc_context*, unsigned int, int, int*, int*)",4,0.08
+jit,4932,"WKS::GCHeap::Alloc(gc_alloc_context*, unsigned long, unsigned int)",3,0.06
+jit,4932,<deduplicated_symbol>,3,0.06
+jit,4932,_kernelrpc_mach_vm_deallocate_trap,3,0.06
+jit,4932,"WKS::gc_heap::find_first_object(unsigned char*, unsigned char*)",3,0.06
+jit,4932,class PublicFixtureStudy.UpdateCatalog [UpdateProbe] PublicFixtureStudy.SkimContext::__SimdJsonRead2(valuetype [JsonSkim]JsonSkim.ProjectionReader&)[OptimizedTier1],2,0.04
+jit,4932,"WKS::gc_heap::mark_through_cards_for_segments(void (*)(unsigned char**), int)",2,0.04
+jit,4932,"WKS::gc_heap::allocate_soh(int, unsigned long, alloc_context*, unsigned int, int)",2,0.04
+jit,4932,"bool [JsonSkim] JsonSkim.ProjectionUtf8::IsValidStringBlock(valuetype [System.Runtime]System.ReadOnlySpan`1<uint8>,int32,valuetype [System.Runtime.Intrinsics]System.Runtime.Intrinsics.Vector128`1<uint8>,valuetype [System.Runtime.Intrinsics]System.Runtime.Intrinsics.Vector128`1<uint8>,valuetype [System.Runtime.Intrinsics]System.Runtime.Intrinsics.Vector128`1<uint8>,valuetype [System.Runtime.Intrinsics]System.Runtime.Intrinsics.Vector128`1<uint8>)[OptimizedTier1]",2,0.04
+jit,4932,RhpNewVariableSizeObject,1,0.02
+jit,4932,"Alloc(ee_alloc_context*, unsigned long, GC_ALLOC_FLAGS)",1,0.02
+jit,4932,"WKS::gc_heap::try_allocate_more_space(alloc_context*, unsigned long, unsigned int, int)",1,0.02
+jit,4932,"TGcInfoDecoder<ARM64GcInfoEncoding>::EnumerateLiveSlots(REGDISPLAY*, bool, unsigned int, void (*)(void*, Object**, unsigned int), void*)",1,0.02
+jit,4932,thread_get_register_pointer_values,1,0.02
+jit,4932,mach_msg2_internal,1,0.02
+jit,4932,"WKS::gc_heap::a_fit_segment_end_p(int, WKS::heap_segment*, unsigned long, alloc_context*, unsigned int, int, int*)",1,0.02
+jit,4932,"WKS::gc_heap::adjust_limit_clr(unsigned char*, unsigned long, unsigned long, alloc_context*, unsigned int, WKS::heap_segment*, int, int)",1,0.02
+jit,4932,WKS::gc_heap::relocate_address(unsigned char**),1,0.02
+jit,4932,"WKS::gc_heap::compact_phase(int, unsigned char*, int)",1,0.02
+jit,4932,"WKS::GCHeap::IsPromoted2(Object*, bool)",1,0.02
+jit,4932,RhpNewArrayFast,1,0.02
+jit,4932,"WKS::gc_heap::compact_plug(unsigned char*, unsigned long, int, WKS::gc_heap::compact_args*)",1,0.02
+jit,4932,"LoaderAllocator::GcReportAssociatedLoaderAllocators_Unsafe(unsigned long, void (*)(Object**, ScanContext*, unsigned int), ScanContext*)",1,0.02
+jit,4932,__sysctl,1,0.02
+jit,4932,int32 [System.Private.CoreLib] System.Collections.HashHelpers::GetPrime(int32)[OptimizedTier1],1,0.02
+jit,4932,Frame::GetReturnAddress(),1,0.02
+jit,4932,Compiler::impInlineInitVars(InlineInfo*),1,0.02
+jit,4932,"Compiler::fgFindJumpTargets<true>(unsigned char const*, unsigned int, FixedBitVect*)",1,0.02
+jit,4932,Compiler::fgForwardSubStatement(Statement*),1,0.02
+jit,4932,"LclVarDsc_BlendedCode_Less::operator()(unsigned int, unsigned int)",1,0.02
+jit,4932,Compiler::optRedundantRelop(BasicBlock*),1,0.02
+jit,4932,StackLevelSetter::ProcessBlock(BasicBlock*),1,0.02
+jit,4932,"jitstd::sort<VarScopeDsc**, genCmpLocalVarLifeBeg>(VarScopeDsc**, VarScopeDsc**, genCmpLocalVarLifeBeg)",1,0.02
+jit,4932,MethodTableBuilder::EnumerateClassMethods(),1,0.02
+jit,4932,stub ReportStubBlock<MethodCallThunk>,1,0.02
+jit,4932,__write_nocancel,1,0.02

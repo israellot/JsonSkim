@@ -1,0 +1,16 @@
+case,launch,median_us
+old,1,282.163
+old,2,285.579
+old,3,281.51
+pgo-runtime,1,251.774
+pgo-runtime,2,248.743
+pgo-runtime,3,247.92
+pgo-model,1,267.656
+pgo-model,2,269.071
+pgo-model,3,263.808
+pgo-both,1,240.793
+pgo-both,2,240.496
+pgo-both,3,237.825
+trained,1,233.43
+trained,2,233.714
+trained,3,233.074

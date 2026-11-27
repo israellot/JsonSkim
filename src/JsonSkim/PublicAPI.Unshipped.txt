@@ -51,6 +51,7 @@ JsonSkim.JsonSkimSerializableAttribute.JsonSkimSerializableAttribute(System.Type
 JsonSkim.JsonSkimSerializableAttribute.Type.get -> System.Type?
 JsonSkim.JsonSkimStreamReader
 JsonSkim.JsonSkimStreamReader.BeginArray() -> void
+JsonSkim.JsonSkimStreamReader.BeginArrayEnumeration() -> void
 JsonSkim.JsonSkimStreamReader.BeginObject() -> void
 JsonSkim.JsonSkimStreamReader.Complete() -> void
 JsonSkim.JsonSkimStreamReader.HasMembers(byte closing) -> bool
@@ -63,5 +64,6 @@ JsonSkim.JsonSkimStreamReader.SkipValue() -> void
 JsonSkim.JsonSkimStreamReader.ThrowMissingProperty(string! name) -> void
 JsonSkim.JsonSkimStreamReader.TryReadNull() -> bool
 const JsonSkim.JsonSkimReader.DefaultMaxDepth = 64 -> int
+static JsonSkim.JsonSkimInput.Decode<T>(System.ReadOnlySpan<char> json, int maxDepth, System.Func<System.ReadOnlySpan<byte>, int, T>! decode) -> T
 static JsonSkim.JsonSkimReader.Create(System.ReadOnlySpan<byte> utf8, int maxDepth, bool useUtf16Offsets) -> JsonSkim.JsonSkimReader
 static JsonSkim.JsonSkimReader.NameEquals(System.ReadOnlySpan<byte> rawName, System.ReadOnlySpan<byte> expectedUtf8) -> bool

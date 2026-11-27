@@ -65,46 +65,65 @@ public ref partial struct JsonSkimReader
         }
     }
 
+    // Each bit records one open container (0 = array, 1 = object). Only custom
+    // depth limits above 64 need additional storage. The low bit is the top.
+    private struct ClosingStack
+    {
+        private const int PackedCapacity = sizeof(ulong) * 8;
+        private ulong kinds;
+        private byte[]? spill;
+        public int Count { get; private set; }
+
+        public readonly byte Top => Count > PackedCapacity ? spill![Count - PackedCapacity - 1] :
+            (kinds & 1) == 0 ? (byte)']' : (byte)'}';
+
+        public void Push(byte closing)
+        {
+            if (Count < PackedCapacity)
+                kinds = (kinds << 1) | (closing == '}' ? 1u : 0u);
+            else
+            {
+                int index = Count - PackedCapacity;
+                if (spill == null || index == spill.Length)
+                    Array.Resize(ref spill, (int)Math.Min(Array.MaxLength, Math.Max(16L, (long)index * 2)));
+                spill[index] = closing;
+            }
+            Count++;
+        }
+
+        public void Pop()
+        {
+            if (--Count < PackedCapacity) kinds >>= 1;
+        }
+    }
+
     private void SkipContainer()
     {
-        const int packedCapacity = sizeof(ulong) * 8;
-        int count = 0;
-        // The low bit describes the current container: 0 for an array, 1 for an object.
-        // A separate stack is needed only when a custom depth limit permits more than 64.
-        ulong kinds = 0;
-        byte[]? spill = null;
+        ClosingStack containers = default;
         int nextNumericProbe = position;
     ReadValue:
         if ((uint)position >= (uint)input.Length) Fail();
         byte value = input[position];
         if (value is (byte)'[' or (byte)'{')
         {
-            if (count >= maxDepth - depth) Fail();
+            if (containers.Count >= maxDepth - depth) Fail();
             if (value == '[' && position >= nextNumericProbe && position <= input.Length - 32
                 && (input[position + 1] == '[' || input[position + 1] == '-' || (uint)(input[position + 1] - '0') <= 9))
             {
-                if (TrySkipNumericArrays(input, position, maxDepth - depth - count, out nextNumericProbe))
+                if (TrySkipNumericArrays(input, position, maxDepth - depth - containers.Count, out nextNumericProbe))
                 {
                     position = nextNumericProbe;
                     goto AfterValue;
                 }
             }
             byte close = value == '[' ? (byte)']' : (byte)'}';
-            if (count < packedCapacity) kinds = (kinds << 1) | (uint)(value == '{' ? 1 : 0);
-            else
-            {
-                int index = count - packedCapacity;
-                if (spill == null || index == spill.Length)
-                    Array.Resize(ref spill, (int)Math.Min(Array.MaxLength, Math.Max(16L, (long)index * 2)));
-                spill[index] = close;
-            }
-            count++;
+            containers.Push(close);
             position++;
             SkipWhitespace();
             if (position < input.Length && input[position] == close)
             {
                 position++;
-                if (--count < packedCapacity) kinds >>= 1;
+                containers.Pop();
             }
             else if (value == '{')
                 goto ReadKey;
@@ -115,15 +134,15 @@ public ref partial struct JsonSkimReader
             SkipScalar(value);
 
     AfterValue:
-        if (count == 0) return;
+        if (containers.Count == 0) return;
         SkipWhitespace();
         if ((uint)position >= (uint)input.Length) Fail();
         byte separator = input[position];
-        byte closing = count <= packedCapacity ? (byte)(']' | (kinds & 1) << 5) : spill![count - packedCapacity - 1];
+        byte closing = containers.Top;
         if (separator == closing)
         {
             position++;
-            if (--count < packedCapacity) kinds >>= 1;
+            containers.Pop();
             goto AfterValue;
         }
         if (separator != ',') Fail();
@@ -163,7 +182,7 @@ public ref partial struct JsonSkimReader
                 SkipNumberToken();
                 break;
             default:
-                Fail();
+                FailScalar();
                 break;
         }
     }
@@ -179,6 +198,7 @@ public ref partial struct JsonSkimReader
         position = end;
     }
 
+    // NumberGrammarTests exercises this scanner and JsonSkimStreamReader.Number with the same cases.
     // Returns the end of the token, or the complemented offset of its first syntax error.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int NumberEnd(ReadOnlySpan<byte> bytes, int i)
