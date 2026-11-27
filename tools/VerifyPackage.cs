@@ -12,20 +12,20 @@ using var symbols = ZipFile.OpenRead(Directory.GetFiles(feed, "*.snupkg").Single
 const string runtime = "lib/net10.0/JsonSkim";
 using var docs = OpenEntry(package, runtime + ".xml");
 var streamReaderDocs = XDocument.Load(docs).Descendants("member")
-    .Where(member => ((string?)member.Attribute("name"))?.StartsWith("M:JsonSkim.StreamProjectionReader.", StringComparison.Ordinal) == true);
+    .Where(member => ((string?)member.Attribute("name"))?.StartsWith("M:JsonSkim.JsonSkimStreamReader.", StringComparison.Ordinal) == true);
 if (!streamReaderDocs.Any() || streamReaderDocs.Any(member => string.IsNullOrWhiteSpace(member.Element("summary")?.Value)))
     throw new InvalidDataException("The packaged XML documentation lacks stream reader summaries.");
 using var assembly = OpenEntry(package, runtime + ".dll");
 using var pe = new PEReader(assembly);
 using var pdb = OpenEntry(symbols, runtime + ".pdb");
 using var runtimeSymbols = MetadataReaderProvider.FromPortablePdbStream(pdb);
-VerifySymbols(pe, runtimeSymbols.GetMetadataReader(), "ProjectionReader.cs");
+VerifySymbols(pe, runtimeSymbols.GetMetadataReader(), "JsonSkimReader.cs");
 
 using var analyzer = OpenEntry(package, "analyzers/dotnet/cs/JsonSkim.Generator.dll");
 using var analyzerPe = new PEReader(analyzer);
 var embedded = analyzerPe.ReadDebugDirectory().Single(entry => entry.Type == DebugDirectoryEntryType.EmbeddedPortablePdb);
 using var generatorSymbols = analyzerPe.ReadEmbeddedPortablePdbDebugDirectoryData(embedded);
-VerifySymbols(analyzerPe, generatorSymbols.GetMetadataReader(), "ProjectionGenerator.Parser.cs");
+VerifySymbols(analyzerPe, generatorSymbols.GetMetadataReader(), "JsonSkimGenerator.Parser.cs");
 Console.WriteLine("Verified matching runtime and generator symbols, embedded source and Source Link metadata.");
 
 static void VerifySymbols(PEReader assembly, MetadataReader symbols, string sourceFile)

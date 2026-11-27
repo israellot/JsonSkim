@@ -9,7 +9,7 @@ namespace JsonSkim;
 
 /// <summary>Forward-only UTF-8 cursor used by generated parsers. The caller owns the stream.</summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
-public sealed class StreamProjectionReader
+public sealed class JsonSkimStreamReader
 {
     private readonly Stream source;
     private readonly int maxDepth;
@@ -28,7 +28,7 @@ public sealed class StreamProjectionReader
     /// <param name="maxDepth">The maximum number of open JSON containers, including the root.</param>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxDepth"/> is less than one.</exception>
-    public StreamProjectionReader(Stream source, int maxDepth)
+    public JsonSkimStreamReader(Stream source, int maxDepth)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDepth);
@@ -112,7 +112,7 @@ public sealed class StreamProjectionReader
     private void Begin(int opening)
     {
         if (NextToken() != opening || depth >= maxDepth) Fail();
-        if (depth >= ProjectionReader.StackCheckDepth && !RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        if (depth >= JsonSkimReader.StackCheckDepth && !RuntimeHelpers.TryEnsureSufficientExecutionStack())
             throw new JsonException("Insufficient execution stack for the requested JSON nesting depth.");
         offset++;
         depth++;
@@ -260,7 +260,7 @@ public sealed class StreamProjectionReader
             int take = Math.Min(end - offset, scratch.Length - buffered);
             buffer.AsSpan(offset, take).CopyTo(scratch[buffered..]);
             int index = 1;
-            var status = ProjectionReader.DecodeEscape(scratch[..(buffered + take)], ref index, out _);
+            var status = JsonSkimReader.DecodeEscape(scratch[..(buffered + take)], ref index, out _);
             offset += index - buffered;
             if (status == OperationStatus.Done) return index;
             if (status == OperationStatus.InvalidData || Peek() < 0) Fail();
@@ -269,7 +269,7 @@ public sealed class StreamProjectionReader
     }
 
     /// <summary>Returns a cursor over the current scalar. Consume it before reading another token from this stream cursor.</summary>
-    public ProjectionReader ReadScalar()
+    public JsonSkimReader ReadScalar()
     {
         token.ResetWrittenCount();
         int first = NextToken();
@@ -277,7 +277,7 @@ public sealed class StreamProjectionReader
         try
         {
             Scalar(first, capture: true);
-            return new ProjectionReader(token.WrittenSpan, maxDepth, tokenStart);
+            return new JsonSkimReader(token.WrittenSpan, maxDepth, tokenStart);
         }
         finally
         {

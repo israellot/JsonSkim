@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace JsonSkim.Generator;
 
-public sealed partial class ProjectionGenerator
+public sealed partial class JsonSkimGenerator
 {
     // Index declarations by simple name deliberately: introducing another type of
     // the same name can change C# lookup even when the old declaration is untouched.

@@ -38,7 +38,7 @@ Sample attribution moves into the caller when a method is inlined. The listings 
 
 ## Forcing SkipValue to inline
 
-On the M3 Max I compared the default reader with an otherwise identical build applying `MethodImplOptions.AggressiveInlining` to `ProjectionReader.SkipValue` only. Each configuration ran in six fresh normal-tiering JIT processes with dynamic PGO enabled, 12 warmups, eight actual iterations and 1,024 update-center decodes per iteration. The table uses the median of the six process medians per configuration. The historical build order was default/forced/forced/default, and the current workspace snapshot used the reverse order. [Per-process results and allocations](forced-inline-jit.csv)
+On the M3 Max I compared the default reader with an otherwise identical build applying `MethodImplOptions.AggressiveInlining` to `JsonSkimReader.SkipValue` only. Each configuration ran in six fresh normal-tiering JIT processes with dynamic PGO enabled, 12 warmups, eight actual iterations and 1,024 update-center decodes per iteration. The table uses the median of the six process medians per configuration. The historical build order was default/forced/forced/default, and the current workspace snapshot used the reverse order. [Per-process results and allocations](forced-inline-jit.csv)
 
 | Parser and runtime | Default, µs | Forced, µs | Change |
 | --- | ---: | ---: | ---: |
@@ -51,7 +51,7 @@ The launch ranges overlap in both comparisons. In separate assembly captures the
 
 Two changes apply to the ordinary decoder. A validated-container cache entry records a four-byte tag sampled 64 bytes into its input. A different tag rejects a cache candidate cheaply. A matching tag still needs the complete byte comparison and depth check. An untimed instrumented decode counted **7,522** length- and depth-eligible comparisons with the old lookup, **55** matching tags, and **two** exact hits. The new check avoids 7,467 calls to the full comparison on this fixture. Cache capacity and replacement order are preserved. The string scanner returns the cached mask directly on a hit and reads a fresh 64-byte block from one checked base. In ARM64 Native AOT the four separately indexed vector loads became two adjacent `ldp` vector-pair loads. [Before and after refill assembly](asm/refill.asm)
 
-The following independent comparison uses the newer generic parser entry point, `JsonSkimParser.Deserialize<UpdateCatalog>`. Its baseline and candidate were built from isolated snapshots of the same generic-parser source with only the two runtime-reader files varied. The resulting scanner changes are in [ProjectionReader.Strings.cs](../../../src/JsonSkim/ProjectionReader.Strings.cs) and [ProjectionReader.Skip.cs](../../../src/JsonSkim/ProjectionReader.Skip.cs). Three-launch medians use the same benchmark protocol.
+The following independent comparison uses the newer generic parser entry point, `JsonSkimParser.Deserialize<UpdateCatalog>`. Its baseline and candidate were built from isolated snapshots of the same generic-parser source with only the two runtime-reader files varied. The resulting scanner changes are in [JsonSkimReader.Strings.cs](../../../src/JsonSkim/JsonSkimReader.Strings.cs) and [JsonSkimReader.Skip.cs](../../../src/JsonSkim/JsonSkimReader.Skip.cs). Three-launch medians use the same benchmark protocol.
 
 | Generic parser | Before | After | Time reduction |
 | --- | ---: | ---: | ---: |

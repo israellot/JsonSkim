@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis;
 
 namespace JsonSkim.Generator;
 
-public sealed partial class ProjectionGenerator
+public sealed partial class JsonSkimGenerator
 {
     private sealed record CachedReader(Reader Reader, Binder.ChildSlot[] Children, Dependencies Dependencies);
 

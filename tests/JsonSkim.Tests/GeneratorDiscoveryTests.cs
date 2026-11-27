@@ -58,7 +58,7 @@ public partial class GeneratorDiagnosticTests
         var tree = CSharpSyntaxTree.ParseText(source);
         var input = ConsumerCompilation(tree);
         var bound = new List<string>();
-        GeneratorDriver driver = CSharpGeneratorDriver.Create([new ProjectionGenerator(t => bound.Add(t.Name)).AsSourceGenerator()],
+        GeneratorDriver driver = CSharpGeneratorDriver.Create([new JsonSkimGenerator(t => bound.Add(t.Name)).AsSourceGenerator()],
             driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
         driver = driver.RunGenerators(input);
         Assert.Equal(["Row"], bound);
