@@ -5,8 +5,11 @@ namespace JsonSkim;
     AllowMultiple = true, Inherited = false)]
 public sealed class JsonSkimSerializableAttribute : Attribute
 {
+    /// <summary>Registers the annotated model.</summary>
     public JsonSkimSerializableAttribute() { }
+    /// <summary>Registers a closed root type on the consuming assembly.</summary>
     public JsonSkimSerializableAttribute(Type type) => Type = type;
+    /// <summary>Gets the explicitly registered root, or null when applied to the model itself.</summary>
     public Type? Type { get; }
 }
 
@@ -14,5 +17,6 @@ public sealed class JsonSkimSerializableAttribute : Attribute
 [AttributeUsage(AttributeTargets.Assembly)]
 public sealed class JsonSkimParserNameAttribute(string name) : Attribute
 {
+    /// <summary>Gets the generated parser class name.</summary>
     public string Name { get; } = name;
 }

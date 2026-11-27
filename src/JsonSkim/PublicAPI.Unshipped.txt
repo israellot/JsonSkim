@@ -1,0 +1,6 @@
+#nullable enable
+JsonSkim.ProjectionReader.ReadEnumNumber<TEnum, TInteger>() -> TInteger
+JsonSkim.ProjectionReader.ThrowMissingProperty(string! name) -> void
+JsonSkim.StreamProjectionReader.ThrowMissingProperty(string! name) -> void
+const JsonSkim.ProjectionReader.DefaultMaxDepth = 64 -> int
+static JsonSkim.ProjectionReader.Create(System.ReadOnlySpan<byte> utf8, int maxDepth, bool useUtf16Offsets) -> JsonSkim.ProjectionReader

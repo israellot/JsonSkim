@@ -12,6 +12,10 @@ These benchmarks decode pinned UTF-8 inputs into the same typed results using Js
 | Update-center | A 533,178-byte catalog. Return a fresh catalog with a `Dictionary<string, PluginVersion>` containing all 654 plugin names, versions and required core versions. String decoding, dictionary growth and result allocation are timed. [simdjson fixture](https://github.com/simdjson/simdjson-data/blob/351949906abde446f0314bf79606fb5d884f5be7/jsonexamples/update-center.json) |
 | RequestKey, decode / filter and sort | Original 1,024-record, 2,615,659-byte corpus with two independently positioned selected fields and 204 failures. Its decoder, shuffling, verification, sorting and two additional Unicode-validation controls use the existing benchmark project. [RequestKey benchmark](../RequestKey/README.md) |
 
+## Measurement provenance
+
+The archived x64 runs predate this repository. The Xeon JIT run used revision `7143b8d` of the benchmark repository. The EPYC JIT and Native AOT runs used `78f6da1`. The reproduction commands below build the current checkout. [Xeon source](https://github.com/israellot/simdjson-csharp-benchmarks/commit/7143b8dca4c6f4083bf29d3e07bf1e6936af0cf9) · [EPYC source](https://github.com/israellot/simdjson-csharp-benchmarks/commit/78f6da1a437c809d9d07eb7ca3bf873b1526ac04)
+
 ## Results
 
 The table below uses tiered JIT. The [Native AOT comparison](NativeAOT.md) measures the same decoders and fixtures with the same invocation, warmup and launch counts.

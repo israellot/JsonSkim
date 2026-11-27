@@ -101,6 +101,35 @@ public partial class GeneratorDiagnosticTests
     }
 
     [Fact]
+    public void FiniteRecursionCanPassThroughAnInheritedFieldAndNestedCollections()
+    {
+        var consumer = CompileConsumer("""
+            using System.Collections.Generic;
+            using System.IO;
+            using System.Text;
+            using System.Text.Json.Serialization;
+            public abstract class Edges<U> { [JsonInclude] public List<Step<U>[]> Steps; }
+            public class Stage<T,U> : Edges<U> { public T Value { get; set; } }
+            public record Step<T>(Stage<List<T>,int> Next);
+            public static class Consumer
+            {
+                public static bool Read(string json, bool streamed)
+                {
+                    using var input = new MemoryStream(Encoding.UTF8.GetBytes(json));
+                    var root = streamed ? JsonSkimParser.Deserialize<Stage<string,bool>>(input)
+                                        : JsonSkimParser.Deserialize<Stage<string,bool>>(json);
+                    var second = root.Steps[0][0].Next;
+                    return root.Value == "root" && second.Value[0] && second.Steps[0][0].Next.Value[0] == 42;
+                }
+            }
+            """);
+        var read = consumer.GetMethod("Read")!.CreateDelegate<Func<string, bool, bool>>();
+        const string json = """{"Value":"root","Steps":[[{"Next":{"Value":[true],"Steps":[[{"Next":{"Value":[42]}}]]}}]]}""";
+        Assert.True(read(json, false));
+        Assert.True(read(json, true));
+    }
+
+    [Fact]
     public void OptionalConstructorConstantsSurviveOmittedMembers()
     {
         var consumer = CompileConsumer("""
@@ -271,7 +300,7 @@ public partial class GeneratorDiagnosticTests
     {
         var (_, diagnostics) = Generate($"[assembly: JsonSkim.JsonSkimParserName({JsonSerializer.Serialize(name)})]");
         var error = Assert.Single(diagnostics);
-        Assert.Equal("JSONSKIM001", error.Id);
+        Assert.Equal("JSONSKIM002", error.Id);
         Assert.Contains("Invalid JsonSkim parser name", error.GetMessage());
     }
 
@@ -285,39 +314,39 @@ public partial class GeneratorDiagnosticTests
     }
 
     [Theory]
-    [InlineData("abstract class Bad { }", "concrete")]
-    [InlineData("class Bad { public Bad(int x) { } public Bad(string y) { } }", "constructor")]
-    [InlineData("class Bad { [JsonConstructor] private Bad() { } }", "accessible")]
-    [InlineData("class Bad { [JsonConstructor] public Bad() { } [JsonConstructor] public Bad(int id) { } public int Id {get;} }", "constructor")]
-    [InlineData("class Bad { public Outer<int>.Inner<long> Property {get;set;} } class Outer<T> { public class Inner<T> { public T Value {get;init;} } }", "reuses a generic parameter name")]
-    [InlineData("file class Bad { }", "accessible")]
-    [InlineData("[Custom] class Bad { } class CustomAttribute : JsonConverterAttribute { }", "custom JSON conversion")]
-    [InlineData("class Bad { public Bad(ref int id) { } public int Id {get;} }", "constructor")]
-    [InlineData("class Bad { public Bad(string id) { } public int Id {get;} }", "parameter")]
-    [InlineData("class Bad { [JsonInclude] private string Secret; }", "inaccessible")]
-    [InlineData("class Bad { [JsonInclude] public int Id {get; private set;} }", "inaccessible")]
-    [InlineData("class Bad { [JsonRequired] public int Id => 1; }", "Required")]
-    [InlineData("class Bad { [JsonRequired, JsonIgnore] public int Id { get; set; } }", "Required")]
-    [InlineData("class Bad { [JsonPropertyName(null)] public int Id { get; set; } }", "null JSON property name")]
-    [InlineData("class Bad { [JsonPropertyName(\"x\")] public int A {get;set;} [JsonPropertyName(\"x\")] public int B {get;set;} }", "Duplicate JSON")]
-    [InlineData("class Bad : List<int> { public Bad(int capacity) : base(capacity) { } }", "parameterless")]
-    [InlineData("abstract class Bad : List<int> { }", "parameterless")]
-    [InlineData("class Bad : IJsonOnDeserializing { public void OnDeserializing() { } }", "callbacks")]
-    [InlineData("class Bad : IJsonOnDeserialized { public void OnDeserialized() { } }", "callbacks")]
-    [InlineData("class Bad { public int[,] Matrix {get;set;} }", "unsupported")]
-    [InlineData("class Bad { public (int, int) Tuple {get;set;} }", "unsupported")]
-    [InlineData("class Bad { public Dictionary<int,int> Map {get;set;} }", "unsupported")]
-    [InlineData("class Bad { public JsonDocument Document {get;set;} }", "unsupported")]
-    [InlineData("class Bad { public JsonElement Element {get;set;} }", "unsupported")]
-    [InlineData("class Bad { public Node<int> First {get;set;} } class Node<T> { public Node<List<T>> Next {get;set;} }", "Recursive generic model")]
-    [InlineData("[JsonConverter(typeof(JsonStringEnumConverter))] class Bad { }", "JsonConverter")]
-    [InlineData("[JsonPolymorphic] class Bad { }", "JsonPolymorphic")]
-    [InlineData("[JsonDerivedType(typeof(Child))] class Bad { } class Child : Bad { }", "JsonDerivedType")]
-    [InlineData("[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] class Bad { }", "JsonUnmappedMemberHandling")]
-    [InlineData("class Bad { [JsonExtensionData] public Dictionary<string,object> Rest {get;set;} }", "JsonExtensionData")]
-    [InlineData("class Bad { [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] public int Id {get;set;} }", "JsonNumberHandling")]
-    [InlineData("class Bad { [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)] public List<int> Items {get;set;} }", "JsonObjectCreationHandling")]
-    public void UnsupportedContractsReportAnActionableErrorAtTheCall(string declaration, string expected)
+    [InlineData("abstract class Bad { }", "concrete", "JSONSKIM009")]
+    [InlineData("class Bad { public Bad(int x) { } public Bad(string y) { } }", "constructor", "JSONSKIM010")]
+    [InlineData("class Bad { [JsonConstructor] private Bad() { } }", "accessible", "JSONSKIM010")]
+    [InlineData("class Bad { [JsonConstructor] public Bad() { } [JsonConstructor] public Bad(int id) { } public int Id {get;} }", "constructor", "JSONSKIM010")]
+    [InlineData("class Bad { public Outer<int>.Inner<long> Property {get;set;} } class Outer<T> { public class Inner<T> { public T Value {get;init;} } }", "reuses a generic parameter name", "JSONSKIM023")]
+    [InlineData("file class Bad { }", "accessible", "JSONSKIM008")]
+    [InlineData("[Custom] class Bad { } class CustomAttribute : JsonConverterAttribute { }", "custom JSON conversion", "JSONSKIM020")]
+    [InlineData("class Bad { public Bad(ref int id) { } public int Id {get;} }", "constructor", "JSONSKIM010")]
+    [InlineData("class Bad { public Bad(string id) { } public int Id {get;} }", "parameter", "JSONSKIM016")]
+    [InlineData("class Bad { [JsonInclude] private string Secret; }", "inaccessible", "JSONSKIM014")]
+    [InlineData("class Bad { [JsonInclude] public int Id {get; private set;} }", "inaccessible", "JSONSKIM014")]
+    [InlineData("class Bad { [JsonRequired] public int Id => 1; }", "Required", "JSONSKIM017")]
+    [InlineData("class Bad { [JsonRequired, JsonIgnore] public int Id { get; set; } }", "Required", "JSONSKIM017")]
+    [InlineData("class Bad { [JsonPropertyName(null)] public int Id { get; set; } }", "null JSON property name", "JSONSKIM015")]
+    [InlineData("class Bad { [JsonPropertyName(\"x\")] public int A {get;set;} [JsonPropertyName(\"x\")] public int B {get;set;} }", "Duplicate JSON", "JSONSKIM018")]
+    [InlineData("class Bad : List<int> { public Bad(int capacity) : base(capacity) { } }", "parameterless", "JSONSKIM011")]
+    [InlineData("abstract class Bad : List<int> { }", "parameterless", "JSONSKIM011")]
+    [InlineData("class Bad : IJsonOnDeserializing { public void OnDeserializing() { } }", "callbacks", "JSONSKIM021")]
+    [InlineData("class Bad : IJsonOnDeserialized { public void OnDeserialized() { } }", "callbacks", "JSONSKIM021")]
+    [InlineData("class Bad { public int[,] Matrix {get;set;} }", "unsupported", "JSONSKIM001")]
+    [InlineData("class Bad { public (int, int) Tuple {get;set;} }", "unsupported", "JSONSKIM001")]
+    [InlineData("class Bad { public Dictionary<int,int> Map {get;set;} }", "unsupported", "JSONSKIM001")]
+    [InlineData("class Bad { public JsonDocument Document {get;set;} }", "unsupported", "JSONSKIM001")]
+    [InlineData("class Bad { public JsonElement Element {get;set;} }", "unsupported", "JSONSKIM001")]
+    [InlineData("class Bad { public Node<int> First {get;set;} } class Node<T> { public Node<List<T>> Next {get;set;} }", "Recursive generic model", "JSONSKIM022")]
+    [InlineData("[JsonConverter(typeof(JsonStringEnumConverter))] class Bad { }", "JsonConverter", "JSONSKIM020")]
+    [InlineData("[JsonPolymorphic] class Bad { }", "JsonPolymorphic", "JSONSKIM020")]
+    [InlineData("[JsonDerivedType(typeof(Child))] class Bad { } class Child : Bad { }", "JsonDerivedType", "JSONSKIM020")]
+    [InlineData("[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] class Bad { }", "JsonUnmappedMemberHandling", "JSONSKIM020")]
+    [InlineData("class Bad { [JsonExtensionData] public Dictionary<string,object> Rest {get;set;} }", "JsonExtensionData", "JSONSKIM020")]
+    [InlineData("class Bad { [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] public int Id {get;set;} }", "JsonNumberHandling", "JSONSKIM020")]
+    [InlineData("class Bad { [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)] public List<int> Items {get;set;} }", "JsonObjectCreationHandling", "JSONSKIM020")]
+    public void UnsupportedContractsReportAnActionableErrorAtTheCall(string declaration, string expected, string diagnosticId)
     {
         var (output, diagnostics) = Generate($$"""
             using System.Collections.Generic;
@@ -327,7 +356,7 @@ public partial class GeneratorDiagnosticTests
             class Consumer { object Read() => JsonSkimParser.Deserialize<Bad>("{}"); }
             """);
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("JSONSKIM001", diagnostic.Id);
+        Assert.Equal(diagnosticId, diagnostic.Id);
         Assert.Equal("Bad", SourceAt(diagnostic.Location));
         Assert.Contains(expected, diagnostic.GetMessage(), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(output.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);

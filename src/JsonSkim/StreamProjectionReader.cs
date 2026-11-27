@@ -11,6 +11,7 @@ namespace JsonSkim;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public sealed class StreamProjectionReader
 {
+    private const int InitialContainerStackSize = 64;
     private readonly Stream source;
     private readonly int maxDepth;
     private readonly byte[] buffer = new byte[8192];
@@ -19,6 +20,11 @@ public sealed class StreamProjectionReader
     private long bufferStart;
     private bool eof;
 
+    /// <summary>Starts a synchronous cursor at the current stream position and leaves the stream open.</summary>
+    /// <param name="source">A readable stream positioned at the first UTF-8 byte.</param>
+    /// <param name="maxDepth">The maximum number of open JSON containers, including the root.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxDepth"/> is less than one.</exception>
     public StreamProjectionReader(Stream source, int maxDepth)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -29,6 +35,11 @@ public sealed class StreamProjectionReader
 
     [DoesNotReturn]
     private void Fail() => throw new JsonException($"Unexpected JSON at byte {bufferStart + offset}.");
+
+    /// <summary>Reports a missing required property at the end of the current object.</summary>
+    [DoesNotReturn]
+    public void ThrowMissingProperty(string name) =>
+        throw new JsonException($"Missing required property '{name}' at byte {bufferStart + offset}.");
 
     private int Peek()
     {
@@ -59,6 +70,7 @@ public sealed class StreamProjectionReader
         foreach (byte c in literal) Expect(c);
     }
 
+    /// <summary>Consumes a null value if present.</summary>
     public bool TryReadNull()
     {
         if (NextToken() != 'n') return false;
@@ -66,23 +78,27 @@ public sealed class StreamProjectionReader
         return true;
     }
 
+    /// <summary>Checks for the end of the document after a complete value.</summary>
     public void Complete()
     {
         if (NextToken() != -1 || depth != 0) Fail();
     }
 
+    /// <summary>Enters the array at the cursor.</summary>
     public void BeginArray() => Begin('[');
+    /// <summary>Enters the object at the cursor.</summary>
     public void BeginObject() => Begin('{');
 
     private void Begin(int opening)
     {
         if (NextToken() != opening || depth >= maxDepth) Fail();
-        if (depth >= 64 && !RuntimeHelpers.TryEnsureSufficientExecutionStack())
-            throw new JsonException("Insufficient execution stack for the requested projection depth.");
+        if (depth >= ProjectionReader.StackCheckDepth && !RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw new JsonException("Insufficient execution stack for the requested JSON nesting depth.");
         offset++;
         depth++;
     }
 
+    /// <summary>Positions the cursor at the first member or consumes the closing delimiter.</summary>
     public bool HasMembers(byte closing)
     {
         if (NextToken() != closing) return true;
@@ -91,6 +107,7 @@ public sealed class StreamProjectionReader
         return false;
     }
 
+    /// <summary>Consumes a comma before the next member or the closing delimiter.</summary>
     public bool MoreMembers(byte closing)
     {
         if (!HasMembers(closing)) return false;
@@ -104,6 +121,7 @@ public sealed class StreamProjectionReader
         Expect(':');
     }
 
+    /// <summary>Reads an owned dictionary key and advances to its value.</summary>
     public string ReadDictionaryKey()
     {
         string key = ReadScalar().ReadString();
@@ -111,6 +129,10 @@ public sealed class StreamProjectionReader
         return key;
     }
 
+    /// <summary>Returns a property token valid until the next token read. Oversized names return a nonmatching sentinel.</summary>
+    /// <param name="maxRawLength">The largest encoded name, in bytes, that could match a selected property.</param>
+    /// <param name="escaped">Whether the returned name contains JSON escapes.</param>
+    /// <returns>The encoded name without quotes, or a single invalid UTF-8 byte if it exceeds the limit.</returns>
     public ReadOnlySpan<byte> ReadPropertyName(int maxRawLength, out bool escaped)
     {
         NextToken();
@@ -200,6 +222,7 @@ public sealed class StreamProjectionReader
         }
     }
 
+    /// <summary>Returns a cursor over the current scalar. Consume it before reading another token from this stream cursor.</summary>
     public ProjectionReader ReadScalar()
     {
         token.ResetWrittenCount();
@@ -264,6 +287,7 @@ public sealed class StreamProjectionReader
         }
     }
 
+    /// <summary>Consumes one complete value and validates any ignored descendants.</summary>
     public void SkipValue()
     {
         int c = NextToken();
@@ -277,7 +301,7 @@ public sealed class StreamProjectionReader
 
     private void SkipContainer()
     {
-        Span<byte> closings = stackalloc byte[64];
+        Span<byte> closings = stackalloc byte[InitialContainerStackSize];
         int count = 0;
         while (true)
         {

@@ -6,122 +6,56 @@ namespace JsonSkim.Generator;
 
 public sealed partial class ProjectionGenerator
 {
-    private sealed partial class Emitter
+    private sealed partial class Binder
     {
-        private void EmitObject(INamedTypeSymbol type)
+        private ObjectReader BindObject(INamedTypeSymbol type)
         {
-            if (type.AllInterfaces.Any(i => i.ToDisplayString() is JsonNamespace + "IJsonOnDeserializing" or JsonNamespace + "IJsonOnDeserialized"))
-                throw new ContractException(type, $"'{type}' uses unsupported deserialization callbacks.");
+            if (type.AllInterfaces.Any(i => framework.Matches(i, "IJsonOnDeserializing") || framework.Matches(i, "IJsonOnDeserialized")))
+                throw new ContractException(type, Rules.UnsupportedCallback, type);
 
             var constructor = SelectConstructor(type);
             var members = BindMembers(type, constructor);
-            Line("reader.BeginObject();");
-            if (constructor.Parameters.IsEmpty)
+            var locals = new PlanList<string>(constructor.Parameters.Select(p =>
+                $"{TypeName(p.Type)} arg{p.Ordinal} = {ParameterDefault(p)};"));
+            // Register constructor-argument readers before deferred setters, retaining
+            // the span decoder's discovery order while keeping members in wire-match order.
+            var bound = new BoundMember[members.Count];
+            for (int i = 0; i < members.Count; i++)
             {
-                Line($"var result = {ConstructorCall(constructor)};");
-                EmitCheckedMemberLoop(members, member => EmitMemberWrite(type, member));
+                var member = members[i];
+                if (member.Parameter is { } parameter)
+                    bound[i] = new(member.Name, member.Required, parameter.Ordinal, BindRead(member.Type, member.Symbol), null);
             }
-            else
+            var create = ConstructorCall(constructor);
+            for (int i = 0; i < members.Count; i++)
             {
-                EmitConstructorBoundObject(constructor, members);
+                var member = members[i];
+                if (member.Parameter == null)
+                    bound[i] = new(member.Name, member.Required, null, BindRead(member.Type, member.Symbol), BindAssignment(type, member));
             }
-            Line("return result;");
-            if (members.Count >= IndexedDispatchThreshold) EmitMatcher(members.Select(m => m.Name));
+            return new ObjectReader(TypeName(type), type.IsReferenceType, create, locals, new(bound));
         }
 
-        private string ConstructorCall(IMethodSymbol constructor)
+        private Assignment BindAssignment(INamedTypeSymbol type, Member member)
+        {
+            if (member.Symbol is IPropertySymbol { SetMethod: { IsInitOnly: true } setter })
+                return new Assignment(Accessor(setter), type.IsValueType ? "ref result" : "result");
+            string target = SymbolEqualityComparer.Default.Equals(type, member.Symbol.ContainingType)
+                ? "result" : $"(({TypeName(member.Symbol.ContainingType)})result)";
+            return new Assignment(new CodeReference($"{target}.@{member.Symbol.Name}"), null);
+        }
+
+        private CodeReference ConstructorCall(IMethodSymbol constructor)
         {
             var type = constructor.ContainingType;
             var args = string.Join(", ", constructor.Parameters.Select(p => $"arg{p.Ordinal}"));
             if (!HasRequiredMembers(type) || SetsRequiredMembers(constructor))
-                return $"new {TypeName(type)}({args})";
+                return new CodeReference($"new {TypeName(type)}({args})");
 
             // Presence is validated while reading. An object initializer would invoke
             // setters for absent members and overwrite their constructor defaults.
             return constructor.IsImplicitlyDeclared && type.IsValueType
-                ? $"default({TypeName(type)})" : $"{Accessor(constructor)}({args})";
-        }
-
-        private void EmitCheckedMemberLoop(List<Member> members, Action<Member> read)
-        {
-            for (int i = 0; i < members.Count; i++)
-                if (members[i].Required) Line($"bool seen{i} = false;");
-
-            EmitMemberLoop(members, (member, index) =>
-            {
-                if (member.Required) Line($"seen{index} = true;");
-                read(member);
-            });
-
-            for (int i = 0; i < members.Count; i++)
-            {
-                if (!members[i].Required) continue;
-                var message = SymbolDisplay.FormatLiteral($"Missing required property '{members[i].Name}'.", true);
-                Line($"if (!seen{i}) throw new global::System.Text.Json.JsonException({message});");
-            }
-        }
-
-        private void EmitConstructorBoundObject(IMethodSymbol constructor, List<Member> members)
-        {
-            var type = constructor.ContainingType;
-            foreach (var p in constructor.Parameters)
-                Line($"{TypeName(p.Type)} arg{p.Ordinal} = {ParameterDefault(p)};");
-
-            bool hasSetters = members.Any(member => member.Parameter == null);
-            if (hasSetters)
-            {
-                if (streaming) Line($"global::System.Collections.Generic.List<{PrivateName("ApplySetter")}<{TypeName(type)}>>? pending = null;");
-                else
-                {
-                    Line("var membersStart = reader;");
-                    Line("bool hasSetters = false;");
-                }
-            }
-
-            EmitCheckedMemberLoop(members, member =>
-            {
-                if (member.Parameter is { } parameter)
-                    Line($"arg{parameter.Ordinal} = {ReadExpression(member.Type, member.Symbol)};");
-                else
-                    EmitDeferredSetter(type, member);
-            });
-            Line($"var result = {ConstructorCall(constructor)};");
-            if (hasSetters) EmitDeferredAssignments(type, members);
-        }
-
-        private void EmitDeferredSetter(INamedTypeSymbol type, Member member)
-        {
-            if (streaming)
-            {
-                Line($"var value = {ReadExpression(member.Type, member.Symbol)};");
-                Open($"(pending ??= new()).Add((ref {TypeName(type)} result) =>");
-                EmitMemberWrite(type, member, "value");
-                Close(");");
-            }
-            else
-            {
-                Line("hasSetters = true;");
-                Line("reader.SkipValue();");
-            }
-        }
-
-        private void EmitDeferredAssignments(INamedTypeSymbol type, List<Member> members)
-        {
-            if (streaming)
-            {
-                Line("if (pending != null) foreach (var apply in pending) apply(ref result);");
-                return;
-            }
-
-            // Re-read span-backed setters in wire order, including duplicates.
-            Open("if (hasSetters)");
-            Line("reader = membersStart;");
-            EmitMemberLoop(members, (member, _) =>
-            {
-                if (member.Parameter == null) EmitMemberWrite(type, member);
-                else Line("reader.SkipValue();");
-            });
-            Close();
+                ? new CodeReference($"default({TypeName(type)})") : Accessor(constructor, $"({args})");
         }
 
         private static string ParameterDefault(IParameterSymbol parameter)
@@ -142,12 +76,77 @@ public sealed partial class ProjectionGenerator
                 ulong n => n.ToString(culture) + "UL",
                 DateTime dt => $"new global::System.DateTime({dt.Ticks.ToString(culture)}L)",
                 _ => SymbolDisplay.FormatPrimitive(value, quoteStrings: true, useHexadecimalNumbers: false)
-                    ?? throw new ContractException(parameter, $"Unsupported constructor default for '{parameter.Name}'.")
+                    ?? throw new ContractException(parameter, Rules.UnsupportedDefault, parameter.Name)
             };
             return $"({TypeName(parameter.Type)})({literal})";
         }
+    }
 
-        private void EmitMemberLoop(List<Member> members, Action<Member, int> emit)
+    private sealed partial class Emitter
+    {
+        private void EmitObject(ObjectReader model)
+        {
+            var members = model.Members;
+            Line("reader.BeginObject();");
+            if (model.ParameterLocals.Count == 0)
+            {
+                Line($"var result = {Resolve(model.Constructor)};");
+                EmitCheckedMemberLoop(members, member => Line(Write(member.Setter!, Read(member.Read))));
+            }
+            else
+            {
+                EmitConstructorBoundObject(model);
+            }
+            Line("return result;");
+            if (members.Count >= IndexedDispatchThreshold) EmitMatcher(members.Select(m => m.Name));
+        }
+
+        private void EmitCheckedMemberLoop(PlanList<BoundMember> members, Action<BoundMember> read)
+        {
+            for (int i = 0; i < members.Count; i++)
+                if (members[i].Required) Line($"bool seen{i} = false;");
+
+            EmitMemberLoop(members, (member, index) =>
+            {
+                if (member.Required) Line($"seen{index} = true;");
+                read(member);
+            });
+
+            for (int i = 0; i < members.Count; i++)
+            {
+                if (!members[i].Required) continue;
+                var name = SymbolDisplay.FormatLiteral(members[i].Name, true);
+                Line($"if (!seen{i}) reader.ThrowMissingProperty({name});");
+            }
+        }
+
+        private void EmitConstructorBoundObject(ObjectReader model)
+        {
+            var members = model.Members;
+            foreach (string local in model.ParameterLocals) Line(local);
+
+            bool hasSetters = members.Any(member => member.Parameter == null);
+            if (hasSetters)
+                Line($"global::System.Collections.Generic.List<{PrivateName("ApplySetter")}<{model.Type}>>? pending = null;");
+
+            EmitCheckedMemberLoop(members, member =>
+            {
+                if (member.Parameter is { } parameter)
+                    Line($"arg{parameter} = {Read(member.Read)};");
+                else
+                {
+                    Line($"var value = {Read(member.Read)};");
+                    Open($"(pending ??= new()).Add((ref {model.Type} result) =>");
+                    Line(Write(member.Setter!, "value"));
+                    Close(");");
+                }
+            });
+            Line($"var result = {Resolve(model.Constructor)};");
+            if (hasSetters)
+                Line("if (pending != null) foreach (var apply in pending) apply(ref result);");
+        }
+
+        private void EmitMemberLoop(PlanList<BoundMember> members, Action<BoundMember, int> emit)
         {
             Open("if (reader.HasMembers((byte)'}'))");
             Open("do");
@@ -172,7 +171,8 @@ public sealed partial class ProjectionGenerator
                 for (int i = 0; i < members.Count; i++)
                 {
                     string key = SymbolDisplay.FormatLiteral(members[i].Name, true) + "u8";
-                    Open($"{(i == 0 ? "if" : "else if")} (escaped ? {SpanReaderType}.NameEquals(name, {key}) : global::System.MemoryExtensions.SequenceEqual<byte>(name, {key}))");
+                    Open($"{(i == 0 ? "if" : "else if")} (escaped ? {SpanReaderType}.NameEquals(name, {key}) : " +
+                        $"global::System.MemoryExtensions.SequenceEqual<byte>(name, {key}))");
                     emit(members[i], i);
                     Close();
                 }
@@ -181,19 +181,6 @@ public sealed partial class ProjectionGenerator
             Close();
             Line("while (reader.MoreMembers((byte)'}'));");
             Close();
-        }
-
-        private void EmitMemberWrite(INamedTypeSymbol type, Member m, string? value = null)
-        {
-            value ??= ReadExpression(m.Type, m.Symbol);
-            if (m.Symbol is IPropertySymbol { SetMethod: { IsInitOnly: true } setter })
-            {
-                Line($"{Accessor(setter)}({(type.IsValueType ? "ref " : "")}result, {value});");
-                return;
-            }
-            string target = SymbolEqualityComparer.Default.Equals(type, m.Symbol.ContainingType)
-                ? "result" : $"(({TypeName(m.Symbol.ContainingType)})result)";
-            Line($"{target}.@{m.Symbol.Name} = {value};");
         }
     }
 }

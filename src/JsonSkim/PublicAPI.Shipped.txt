@@ -1,0 +1,62 @@
+#nullable enable
+JsonSkim.JsonSkimParserNameAttribute
+JsonSkim.JsonSkimParserNameAttribute.JsonSkimParserNameAttribute(string! name) -> void
+JsonSkim.JsonSkimParserNameAttribute.Name.get -> string!
+JsonSkim.JsonSkimSerializableAttribute
+JsonSkim.JsonSkimSerializableAttribute.JsonSkimSerializableAttribute() -> void
+JsonSkim.JsonSkimSerializableAttribute.JsonSkimSerializableAttribute(System.Type! type) -> void
+JsonSkim.JsonSkimSerializableAttribute.Type.get -> System.Type?
+JsonSkim.ProjectionInput
+JsonSkim.ProjectionInput.Bytes.get -> System.ReadOnlySpan<byte>
+JsonSkim.ProjectionInput.Dispose() -> void
+JsonSkim.ProjectionInput.ProjectionInput() -> void
+JsonSkim.ProjectionInput.ProjectionInput(System.ReadOnlySpan<char> json, System.Span<byte> scratch) -> void
+JsonSkim.ProjectionReader
+JsonSkim.ProjectionReader.BeginArray() -> void
+JsonSkim.ProjectionReader.BeginObject() -> void
+JsonSkim.ProjectionReader.Complete() -> void
+JsonSkim.ProjectionReader.HasMembers(byte closing) -> bool
+JsonSkim.ProjectionReader.MoreMembers(byte closing) -> bool
+JsonSkim.ProjectionReader.ProjectionReader() -> void
+JsonSkim.ProjectionReader.ProjectionReader(System.ReadOnlySpan<byte> utf8, int maxDepth = 64) -> void
+JsonSkim.ProjectionReader.ReadBoolean() -> bool
+JsonSkim.ProjectionReader.ReadByte() -> byte
+JsonSkim.ProjectionReader.ReadByteArray() -> byte[]!
+JsonSkim.ProjectionReader.ReadChar() -> char
+JsonSkim.ProjectionReader.ReadDateOnly() -> System.DateOnly
+JsonSkim.ProjectionReader.ReadDateTime() -> System.DateTime
+JsonSkim.ProjectionReader.ReadDateTimeOffset() -> System.DateTimeOffset
+JsonSkim.ProjectionReader.ReadDecimal() -> decimal
+JsonSkim.ProjectionReader.ReadDictionaryKey() -> string!
+JsonSkim.ProjectionReader.ReadDouble() -> double
+JsonSkim.ProjectionReader.ReadGuid() -> System.Guid
+JsonSkim.ProjectionReader.ReadHalf() -> System.Half
+JsonSkim.ProjectionReader.ReadInt128() -> System.Int128
+JsonSkim.ProjectionReader.ReadInt16() -> short
+JsonSkim.ProjectionReader.ReadInt32() -> int
+JsonSkim.ProjectionReader.ReadInt64() -> long
+JsonSkim.ProjectionReader.ReadPropertyName(out bool escaped) -> System.ReadOnlySpan<byte>
+JsonSkim.ProjectionReader.ReadSByte() -> sbyte
+JsonSkim.ProjectionReader.ReadSingle() -> float
+JsonSkim.ProjectionReader.ReadString() -> string!
+JsonSkim.ProjectionReader.ReadTimeOnly() -> System.TimeOnly
+JsonSkim.ProjectionReader.ReadTimeSpan() -> System.TimeSpan
+JsonSkim.ProjectionReader.ReadUInt128() -> System.UInt128
+JsonSkim.ProjectionReader.ReadUInt16() -> ushort
+JsonSkim.ProjectionReader.ReadUInt32() -> uint
+JsonSkim.ProjectionReader.ReadUInt64() -> ulong
+JsonSkim.ProjectionReader.SkipValue() -> void
+JsonSkim.ProjectionReader.TryReadNull() -> bool
+JsonSkim.StreamProjectionReader
+JsonSkim.StreamProjectionReader.BeginArray() -> void
+JsonSkim.StreamProjectionReader.BeginObject() -> void
+JsonSkim.StreamProjectionReader.Complete() -> void
+JsonSkim.StreamProjectionReader.HasMembers(byte closing) -> bool
+JsonSkim.StreamProjectionReader.MoreMembers(byte closing) -> bool
+JsonSkim.StreamProjectionReader.ReadDictionaryKey() -> string!
+JsonSkim.StreamProjectionReader.ReadPropertyName(int maxRawLength, out bool escaped) -> System.ReadOnlySpan<byte>
+JsonSkim.StreamProjectionReader.ReadScalar() -> JsonSkim.ProjectionReader
+JsonSkim.StreamProjectionReader.SkipValue() -> void
+JsonSkim.StreamProjectionReader.StreamProjectionReader(System.IO.Stream! source, int maxDepth) -> void
+JsonSkim.StreamProjectionReader.TryReadNull() -> bool
+static JsonSkim.ProjectionReader.NameEquals(System.ReadOnlySpan<byte> rawName, System.ReadOnlySpan<byte> expectedUtf8) -> bool

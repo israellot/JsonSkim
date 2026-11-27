@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Buffers.Text;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -18,9 +19,14 @@ namespace JsonSkim;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public ref partial struct ProjectionReader
 {
+    internal const int StackCheckDepth = 64;
+    /// <summary>The default maximum number of nested JSON containers.</summary>
+    public const int DefaultMaxDepth = 64;
+
     private readonly ReadOnlySpan<byte> input;
     private readonly int maxDepth;
     private readonly long inputOffset;
+    private readonly bool useUtf16Offsets;
     private int depth;
     private int position;
     private int stringBlockEnd;
@@ -29,13 +35,18 @@ public ref partial struct ProjectionReader
     private int nextRegion;
 
     /// <summary>Starts reading one UTF-8 JSON value.</summary>
-    public ProjectionReader(ReadOnlySpan<byte> utf8, int maxDepth = 64) : this(utf8, maxDepth, 0) { }
+    public ProjectionReader(ReadOnlySpan<byte> utf8, int maxDepth = DefaultMaxDepth) : this(utf8, maxDepth, 0) { }
 
-    internal ProjectionReader(ReadOnlySpan<byte> utf8, int maxDepth, long inputOffset)
+    /// <summary>Creates a reader for the generated UTF-8 or transcoded UTF-16 entry point.</summary>
+    public static ProjectionReader Create(ReadOnlySpan<byte> utf8, int maxDepth, bool useUtf16Offsets) =>
+        new(utf8, maxDepth, 0, useUtf16Offsets);
+
+    internal ProjectionReader(ReadOnlySpan<byte> utf8, int maxDepth, long inputOffset, bool useUtf16Offsets = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDepth);
-        if (!ProjectionUtf8.IsValidTailOrFallback(utf8)) throw new JsonException("Invalid UTF-8 input.");
+        if (!Utf8Validator.IsValidTailOrFallback(utf8)) throw new JsonException("Invalid UTF-8 input.");
         this.inputOffset = inputOffset;
+        this.useUtf16Offsets = useUtf16Offsets;
         input = utf8;
         this.maxDepth = maxDepth;
         position = 0;
@@ -45,7 +56,18 @@ public ref partial struct ProjectionReader
 
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private readonly void Fail() => throw new JsonException($"Unexpected JSON at byte {inputOffset + position}.");
+    private readonly void Fail() => throw new JsonException($"Unexpected JSON at {FormatPosition(position)}.");
+
+    private readonly string FormatPosition(int index)
+    {
+        if (!useUtf16Offsets) return $"byte {inputOffset + index}";
+        return $"character {Encoding.UTF8.GetCharCount(input[..index])}";
+    }
+
+    /// <summary>Reports a missing required property at the end of the current object.</summary>
+    [DoesNotReturn]
+    public readonly void ThrowMissingProperty(string name) =>
+        throw new JsonException($"Missing required property '{name}' at {FormatPosition(position)}.");
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void SkipWhitespace()
@@ -121,8 +143,8 @@ public ref partial struct ProjectionReader
         if (depth >= maxDepth || !Consume(opening)) Fail();
         // Generated readers for recursive POCOs nest calls. A caller can raise the JSON
         // depth limit above the default, so check the execution stack on that path.
-        if (depth >= 64 && !RuntimeHelpers.TryEnsureSufficientExecutionStack())
-            throw new JsonException("Insufficient execution stack for the requested projection depth.");
+        if (depth >= StackCheckDepth && !RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw new JsonException("Insufficient execution stack for the requested JSON nesting depth.");
         depth++;
     }
 
@@ -304,93 +326,104 @@ public ref partial struct ProjectionReader
         return input[start..position];
     }
 
-    /// <summary>Reads the current JSON number as a int.</summary>
-    public int ReadInt32()
+    private interface INumberParser<T>
     {
+        static abstract bool TryParse(ReadOnlySpan<byte> bytes, out T value, out int consumed);
+    }
+
+    // Static dispatch selects the Utf8Parser overload at compile time for both JIT and Native AOT.
+    private readonly struct NumberParser :
+        INumberParser<int>, INumberParser<long>, INumberParser<uint>, INumberParser<ulong>,
+        INumberParser<double>, INumberParser<byte>, INumberParser<sbyte>, INumberParser<short>,
+        INumberParser<ushort>, INumberParser<float>, INumberParser<decimal>
+    {
+        public static bool TryParse(ReadOnlySpan<byte> bytes, out int value, out int consumed) =>
+            Utf8Parser.TryParse(bytes, out value, out consumed);
+        public static bool TryParse(ReadOnlySpan<byte> bytes, out long value, out int consumed) =>
+            Utf8Parser.TryParse(bytes, out value, out consumed);
+        public static bool TryParse(ReadOnlySpan<byte> bytes, out uint value, out int consumed) =>
+            Utf8Parser.TryParse(bytes, out value, out consumed);
+        public static bool TryParse(ReadOnlySpan<byte> bytes, out ulong value, out int consumed) =>
+            Utf8Parser.TryParse(bytes, out value, out consumed);
+        public static bool TryParse(ReadOnlySpan<byte> bytes, out double value, out int consumed) =>
+            Utf8Parser.TryParse(bytes, out value, out consumed);
+        public static bool TryParse(ReadOnlySpan<byte> bytes, out byte value, out int consumed) =>
+            Utf8Parser.TryParse(bytes, out value, out consumed);
+        public static bool TryParse(ReadOnlySpan<byte> bytes, out sbyte value, out int consumed) =>
+            Utf8Parser.TryParse(bytes, out value, out consumed);
+        public static bool TryParse(ReadOnlySpan<byte> bytes, out short value, out int consumed) =>
+            Utf8Parser.TryParse(bytes, out value, out consumed);
+        public static bool TryParse(ReadOnlySpan<byte> bytes, out ushort value, out int consumed) =>
+            Utf8Parser.TryParse(bytes, out value, out consumed);
+        public static bool TryParse(ReadOnlySpan<byte> bytes, out float value, out int consumed) =>
+            Utf8Parser.TryParse(bytes, out value, out consumed);
+        public static bool TryParse(ReadOnlySpan<byte> bytes, out decimal value, out int consumed) =>
+            Utf8Parser.TryParse(bytes, out value, out consumed);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private T ReadNumber<T, TParser>() where TParser : INumberParser<T>
+    {
+        int start = position;
         var token = ReadNumberToken();
-        if (!Utf8Parser.TryParse(token, out int value, out int consumed) || consumed != token.Length) Fail();
+        if (!TParser.TryParse(token, out var value, out int consumed) || consumed != token.Length)
+            throw NumberError<T>(start);
         return value;
     }
 
-    /// <summary>Reads the current JSON number as a long.</summary>
-    public long ReadInt64()
+    private readonly JsonException NumberError<T>(int start, Exception? cause = null)
     {
+        bool integer = typeof(T) != typeof(decimal) && typeof(T) != typeof(float) &&
+            typeof(T) != typeof(double) && typeof(T) != typeof(Half);
+        string reason = integer && input[start..position].IndexOfAny((byte)'.', (byte)'e', (byte)'E') >= 0
+            ? "Expected an integer" : "Number out of range";
+        return new JsonException($"{reason} for {typeof(T).Name} at {FormatPosition(start)}.", cause);
+    }
+
+    /// <summary>Reads an enum's underlying integer and identifies the enum in conversion errors.</summary>
+    public TInteger ReadEnumNumber<TEnum, TInteger>() where TEnum : struct, Enum
+        where TInteger : struct, IBinaryInteger<TInteger>, IMinMaxValue<TInteger>
+    {
+        int start = position;
         var token = ReadNumberToken();
-        if (!Utf8Parser.TryParse(token, out long value, out int consumed) || consumed != token.Length) Fail();
+        var style = TInteger.IsNegative(TInteger.MinValue) ? NumberStyles.AllowLeadingSign : NumberStyles.None;
+        if (!TInteger.TryParse(token, style, CultureInfo.InvariantCulture, out var value))
+            throw NumberError<TEnum>(start);
         return value;
     }
 
-    /// <summary>Reads the current JSON number as a uint.</summary>
-    public uint ReadUInt32()
-    {
-        var token = ReadNumberToken();
-        if (!Utf8Parser.TryParse(token, out uint value, out int consumed) || consumed != token.Length) Fail();
-        return value;
-    }
+    /// <summary>Reads a JSON number as <see langword="int"/>.</summary>
+    public int ReadInt32() => ReadNumber<int, NumberParser>();
 
-    /// <summary>Reads the current JSON number as a ulong.</summary>
-    public ulong ReadUInt64()
-    {
-        var token = ReadNumberToken();
-        if (!Utf8Parser.TryParse(token, out ulong value, out int consumed) || consumed != token.Length) Fail();
-        return value;
-    }
+    /// <summary>Reads a JSON number as <see langword="long"/>.</summary>
+    public long ReadInt64() => ReadNumber<long, NumberParser>();
 
-    /// <summary>Reads the current JSON number as a double.</summary>
-    public double ReadDouble()
-    {
-        var token = ReadNumberToken();
-        if (!Utf8Parser.TryParse(token, out double value, out int consumed) || consumed != token.Length) Fail();
-        return value;
-    }
+    /// <summary>Reads a JSON number as <see langword="uint"/>.</summary>
+    public uint ReadUInt32() => ReadNumber<uint, NumberParser>();
 
-    /// <summary>Reads the current JSON number as a byte.</summary>
-    public byte ReadByte()
-    {
-        var token = ReadNumberToken();
-        if (!Utf8Parser.TryParse(token, out byte value, out int consumed) || consumed != token.Length) Fail();
-        return value;
-    }
+    /// <summary>Reads a JSON number as <see langword="ulong"/>.</summary>
+    public ulong ReadUInt64() => ReadNumber<ulong, NumberParser>();
 
-    /// <summary>Reads the current JSON number as a sbyte.</summary>
-    public sbyte ReadSByte()
-    {
-        var token = ReadNumberToken();
-        if (!Utf8Parser.TryParse(token, out sbyte value, out int consumed) || consumed != token.Length) Fail();
-        return value;
-    }
+    /// <summary>Reads a JSON number as <see langword="double"/>.</summary>
+    public double ReadDouble() => ReadNumber<double, NumberParser>();
 
-    /// <summary>Reads the current JSON number as a short.</summary>
-    public short ReadInt16()
-    {
-        var token = ReadNumberToken();
-        if (!Utf8Parser.TryParse(token, out short value, out int consumed) || consumed != token.Length) Fail();
-        return value;
-    }
+    /// <summary>Reads a JSON number as <see langword="byte"/>.</summary>
+    public byte ReadByte() => ReadNumber<byte, NumberParser>();
 
-    /// <summary>Reads the current JSON number as a ushort.</summary>
-    public ushort ReadUInt16()
-    {
-        var token = ReadNumberToken();
-        if (!Utf8Parser.TryParse(token, out ushort value, out int consumed) || consumed != token.Length) Fail();
-        return value;
-    }
+    /// <summary>Reads a JSON number as <see langword="sbyte"/>.</summary>
+    public sbyte ReadSByte() => ReadNumber<sbyte, NumberParser>();
 
-    /// <summary>Reads the current JSON number as a float.</summary>
-    public float ReadSingle()
-    {
-        var token = ReadNumberToken();
-        if (!Utf8Parser.TryParse(token, out float value, out int consumed) || consumed != token.Length) Fail();
-        return value;
-    }
+    /// <summary>Reads a JSON number as <see langword="short"/>.</summary>
+    public short ReadInt16() => ReadNumber<short, NumberParser>();
 
-    /// <summary>Reads the current JSON number as a decimal.</summary>
-    public decimal ReadDecimal()
-    {
-        var token = ReadNumberToken();
-        if (!Utf8Parser.TryParse(token, out decimal value, out int consumed) || consumed != token.Length) Fail();
-        return value;
-    }
+    /// <summary>Reads a JSON number as <see langword="ushort"/>.</summary>
+    public ushort ReadUInt16() => ReadNumber<ushort, NumberParser>();
+
+    /// <summary>Reads a JSON number as <see langword="float"/>.</summary>
+    public float ReadSingle() => ReadNumber<float, NumberParser>();
+
+    /// <summary>Reads a JSON number as <see langword="decimal"/>.</summary>
+    public decimal ReadDecimal() => ReadNumber<decimal, NumberParser>();
 
     private Utf8JsonReader ReadQuotedScalar()
     {
@@ -414,7 +447,8 @@ public ref partial struct ProjectionReader
         try { return converter.Read(ref token, typeof(T), ScalarOptions)!; }
         catch (Exception error) when (error is FormatException or InvalidOperationException)
         {
-            throw new JsonException($"Invalid {typeof(T).Name} at byte {inputOffset + start}.", error);
+            if (!quoted) throw NumberError<T>(start, error);
+            throw new JsonException($"Invalid {typeof(T).Name} at {FormatPosition(start)}.", error);
         }
     }
 

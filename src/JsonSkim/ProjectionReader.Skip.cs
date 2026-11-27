@@ -67,6 +67,7 @@ public ref partial struct ProjectionReader
 
     private void SkipContainer()
     {
+        const int packedCapacity = sizeof(ulong) * 8;
         int count = 0;
         // The low bit describes the current container: 0 for an array, 1 for an object.
         // A separate stack is needed only when a custom depth limit permits more than 64.
@@ -89,10 +90,10 @@ public ref partial struct ProjectionReader
                 }
             }
             byte close = value == '[' ? (byte)']' : (byte)'}';
-            if (count < 64) kinds = (kinds << 1) | (uint)(value == '{' ? 1 : 0);
+            if (count < packedCapacity) kinds = (kinds << 1) | (uint)(value == '{' ? 1 : 0);
             else
             {
-                int index = count - 64;
+                int index = count - packedCapacity;
                 if (spill == null || index == spill.Length)
                     Array.Resize(ref spill, (int)Math.Min(Array.MaxLength, Math.Max(16L, (long)index * 2)));
                 spill[index] = close;
@@ -103,7 +104,7 @@ public ref partial struct ProjectionReader
             if (position < input.Length && input[position] == close)
             {
                 position++;
-                if (--count < 64) kinds >>= 1;
+                if (--count < packedCapacity) kinds >>= 1;
             }
             else if (value == '{')
                 goto ReadKey;
@@ -118,11 +119,11 @@ public ref partial struct ProjectionReader
         SkipWhitespace();
         if ((uint)position >= (uint)input.Length) Fail();
         byte separator = input[position];
-        byte closing = count <= 64 ? (byte)(']' | (kinds & 1) << 5) : spill![count - 65];
+        byte closing = count <= packedCapacity ? (byte)(']' | (kinds & 1) << 5) : spill![count - packedCapacity - 1];
         if (separator == closing)
         {
             position++;
-            if (--count < 64) kinds >>= 1;
+            if (--count < packedCapacity) kinds >>= 1;
             goto AfterValue;
         }
         if (separator != ',') Fail();

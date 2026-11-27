@@ -10,8 +10,10 @@ namespace JsonSkim;
 
 // Lookup4 adapted from simdjson v5.3.0 (MIT, see THIRD-PARTY-NOTICES).
 // https://github.com/simdjson/simdjson/blob/v5.3.0/src/generic/stage1/utf8_lookup4_algorithm.h
-internal static class ProjectionUtf8
+internal static class Utf8Validator
 {
+    internal const int BlockSize = 64;
+
     private const byte TooShort = 1, TooLong = 2, Overlong3 = 4, TooLarge = 8, Surrogate = 16,
         Overlong2 = 32, Overlong4OrTooLarge = 64, TwoContinuations = 128;
     private const byte Carry = TooShort | TooLong | TwoContinuations;
@@ -53,12 +55,12 @@ internal static class ProjectionUtf8
 
     internal static bool IsValidTailOrFallback(ReadOnlySpan<byte> utf8)
     {
-        if (!Vector128.IsHardwareAccelerated || !AdvSimd.Arm64.IsSupported || utf8.Length < 64)
+        if (!Vector128.IsHardwareAccelerated || !AdvSimd.Arm64.IsSupported || utf8.Length < BlockSize)
             return Utf8.IsValid(utf8);
 
         // The scalar remainder can start at any of the last 63 bytes. Validate
         // this region once, backing up to the lead if the boundary splits a rune.
-        int tail = utf8.Length - 64;
+        int tail = utf8.Length - BlockSize;
         int firstPossibleLead = Math.Max(0, tail - 3);
         while (tail > firstPossibleLead && (utf8[tail] & 0xc0) == 0x80) tail--;
         return Utf8.IsValid(utf8[tail..]);
@@ -89,7 +91,7 @@ internal static class ProjectionUtf8
 
         // At most one scalar can extend past this window. Check it here even
         // if the next window is entirely ASCII or the source ends here.
-        int end = index + 64;
+        int end = index + BlockSize;
         int lead = d[15] >= 0xc0 ? end - 1 :
                    d[14] >= 0xe0 ? end - 2 :
                    d[13] >= 0xf0 ? end - 3 : -1;
