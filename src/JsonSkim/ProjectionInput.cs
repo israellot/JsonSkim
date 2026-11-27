@@ -10,30 +10,53 @@ namespace JsonSkim;
 public readonly ref struct ProjectionInput
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
-    private readonly byte[]? rented;
+
     /// <summary>Gets the transcoded JSON bytes.</summary>
     public ReadOnlySpan<byte> Bytes { get; }
 
-    /// <summary>Encodes the input into the supplied scratch space or a rented array.</summary>
+    /// <summary>Encodes the input into caller-provided scratch space or an owned array.</summary>
     public ProjectionInput(ReadOnlySpan<char> json, Span<byte> scratch)
     {
+        int length = ByteCount(json);
+        var storage = length <= scratch.Length ? scratch : new byte[length];
+        Bytes = storage[..Encode(json, storage)];
+    }
+
+    /// <summary>Completes use of the input. Its backing storage is owned by the caller or the GC.</summary>
+    public void Dispose() { }
+
+    /// <summary>Transcodes and decodes one document within the lifetime of its temporary storage.</summary>
+    public static T Decode<T>(ReadOnlySpan<char> json, int maxDepth, Func<ReadOnlySpan<byte>, int, T> decode)
+    {
+        ArgumentNullException.ThrowIfNull(decode);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDepth);
+        int length = ByteCount(json);
+        byte[]? rented = null;
+        Span<byte> storage = length <= 512 ? stackalloc byte[length] : (rented = ArrayPool<byte>.Shared.Rent(length));
         try
         {
-            int size = StrictUtf8.GetByteCount(json);
-            var storage = size <= scratch.Length ? scratch : (rented = ArrayPool<byte>.Shared.Rent(size));
-            int length = StrictUtf8.GetBytes(json, storage);
-            Bytes = storage[..length];
+            int written = Encode(json, storage[..length]);
+            return decode(storage[..written], maxDepth);
         }
-        catch (EncoderFallbackException error)
+        finally
         {
-            Dispose();
-            throw new JsonException($"Invalid UTF-16 at character {error.Index}.", error);
+            if (rented != null)
+            {
+                storage[..length].Clear();
+                ArrayPool<byte>.Shared.Return(rented);
+            }
         }
     }
 
-    /// <summary>Returns any rented backing array. The bytes can no longer be used after disposal.</summary>
-    public void Dispose()
+    private static int ByteCount(ReadOnlySpan<char> json)
     {
-        if (rented != null) ArrayPool<byte>.Shared.Return(rented);
+        try { return StrictUtf8.GetByteCount(json); }
+        catch (EncoderFallbackException error) { throw new JsonException($"Invalid UTF-16 at character {error.Index}.", error); }
+    }
+
+    private static int Encode(ReadOnlySpan<char> json, Span<byte> storage)
+    {
+        try { return StrictUtf8.GetBytes(json, storage); }
+        catch (EncoderFallbackException error) { throw new JsonException($"Invalid UTF-16 at character {error.Index}.", error); }
     }
 }

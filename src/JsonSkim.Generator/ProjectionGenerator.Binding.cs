@@ -123,12 +123,30 @@ public sealed partial class ProjectionGenerator
             {
                 if (m.Required && (m.Ignored || !m.Writable && m.Parameter == null))
                     throw new ContractException(m.Symbol, Rules.UnreadableRequiredMember, m.Symbol);
-                if (!m.Ignored && (m.Writable || m.Parameter != null) && !keys.Add(m.Name))
+                if (m.Ignored || (!m.Writable && m.Parameter == null)) continue;
+                bool unique = keys.Add(m.Name);
+                if (HasUnpairedSurrogate(m.Name))
+                {
+                    invalidNameCount++;
+                    reportInvalidName(m.Symbol.OriginalDefinition);
+                }
+                else if (!unique)
                     throw new ContractException(m.Symbol, Rules.DuplicateName, m.Name, type);
             }
             if (keys.Count == 0 && members.FirstOrDefault(m => !m.Ignored) is { } unbound)
                 throw new ContractException(unbound.Symbol, Rules.NoBindableMembers, type);
             return members.Where(m => !m.Ignored && (m.Writable || m.Parameter != null)).ToList();
+        }
+
+        private static bool HasUnpairedSurrogate(string name)
+        {
+            for (int i = 0; i < name.Length; i++)
+            {
+                if (!char.IsSurrogate(name[i])) continue;
+                if (!char.IsSurrogatePair(name, i)) return true;
+                i++;
+            }
+            return false;
         }
 
         private static ISymbol OriginalProperty(ISymbol symbol)

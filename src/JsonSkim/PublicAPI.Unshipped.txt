@@ -51,6 +51,7 @@ JsonSkim.ProjectionReader.ThrowMissingProperty(string! name) -> void
 JsonSkim.ProjectionReader.TryReadNull() -> bool
 JsonSkim.StreamProjectionReader
 JsonSkim.StreamProjectionReader.BeginArray() -> void
+JsonSkim.StreamProjectionReader.BeginArrayEnumeration() -> void
 JsonSkim.StreamProjectionReader.BeginObject() -> void
 JsonSkim.StreamProjectionReader.Complete() -> void
 JsonSkim.StreamProjectionReader.HasMembers(byte closing) -> bool
@@ -63,5 +64,6 @@ JsonSkim.StreamProjectionReader.StreamProjectionReader(System.IO.Stream! source,
 JsonSkim.StreamProjectionReader.ThrowMissingProperty(string! name) -> void
 JsonSkim.StreamProjectionReader.TryReadNull() -> bool
 const JsonSkim.ProjectionReader.DefaultMaxDepth = 64 -> int
+static JsonSkim.ProjectionInput.Decode<T>(System.ReadOnlySpan<char> json, int maxDepth, System.Func<System.ReadOnlySpan<byte>, int, T>! decode) -> T
 static JsonSkim.ProjectionReader.Create(System.ReadOnlySpan<byte> utf8, int maxDepth, bool useUtf16Offsets) -> JsonSkim.ProjectionReader
 static JsonSkim.ProjectionReader.NameEquals(System.ReadOnlySpan<byte> rawName, System.ReadOnlySpan<byte> expectedUtf8) -> bool

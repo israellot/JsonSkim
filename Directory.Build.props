@@ -1,6 +1,9 @@
 <Project>
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <!-- RID-specific benchmark restores have a different graph from the portable CI build. -->
+    <NuGetLockFilePath Condition="('$(RuntimeIdentifier)' != '' or '$(RuntimeIdentifiers)' != '') and '$(NuGetLockFilePath)' == ''">$(MSBuildProjectDirectory)/obj/packages.runtime.lock.json</NuGetLockFilePath>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>10.0</AnalysisLevel>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>

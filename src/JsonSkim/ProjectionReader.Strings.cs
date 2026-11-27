@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -67,9 +68,10 @@ public ref partial struct ProjectionReader
             if (c == '\\')
             {
                 escaped = true;
-                if (TryReadEscape(input, ref i, out _)) continue;
+                if (DecodeEscape(input, ref i, out _) != OperationStatus.Done) FailAt(i);
+                continue;
             }
-            else if (c >= 32) continue;
+            if (c >= 32) continue;
             position = i - 1;
             Fail();
         }
@@ -89,7 +91,7 @@ public ref partial struct ProjectionReader
         var rawD = Vector128.LoadUnsafe(ref first, 48);
         if (AdvSimd.Arm64.IsSupported && AdvSimd.Arm64.MaxAcross((rawA | rawB) | (rawC | rawD)).ToScalar() >= 0x80
             && !Utf8Validator.IsValidStringBlock(input, start, rawA, rawB, rawC, rawD))
-            Fail();
+            ThrowInvalidUtf8(input, inputOffset);
 
         var a = StringStops16(rawA);
         var b = StringStops16(rawB);
