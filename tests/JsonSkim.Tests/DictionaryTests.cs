@@ -4,7 +4,7 @@ using Xunit;
 
 namespace JsonSkim.Tests;
 
-public class DictionaryProjectionTests
+public class DictionaryTests
 {
     [Fact]
     public void RootMatchesFrameworkAndOwnsDecodedKeys()
@@ -20,6 +20,11 @@ public class DictionaryProjectionTests
         Assert.Equal(3, result["code"]);
         Assert.Equal(4, result["Code"]);
         Assert.Equal(6, result["é🚀"]);
+    }
+
+    [Fact]
+    public void NullAndEmptyRootsAreDistinct()
+    {
         Assert.Null(JsonSkimParser.Deserialize<Dictionary<string, int>>("null"u8));
         Assert.Empty(JsonSkimParser.Deserialize<Dictionary<string, int>>("{}"u8)!);
     }

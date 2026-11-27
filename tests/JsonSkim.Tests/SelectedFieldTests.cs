@@ -1,14 +1,13 @@
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Xunit;
 
 namespace JsonSkim.Tests;
 
-public class ProjectionTests
+public class SelectedFieldTests
 {
     [Fact]
-    public void ProjectedScalarFormatsMatchFramework()
+    public void ScalarFormatsMatchFramework()
     {
         byte[] input = """
             {"B":255,"SB":-128,"I16":-32768,"U16":65535,"F32":-0.0,
@@ -16,8 +15,8 @@ public class ProjectionTests
              "Time":"2024-02-29\u005412:34:56.1234567Z","WithOffset":"2024-02-29T12:34:56.0000123+05:30",
              "Binary":"AP\u0038B","Bytes":[0,255],"MaybeBytes":[0,null,255],"Values":[null,0.1000000000000000000000000001]}
             """u8.ToArray();
-        var expected = JsonSerializer.Deserialize<ProjectionScalars>(input)!;
-        var actual = JsonSkimParser.Deserialize<ProjectionScalars>(input)!;
+        var expected = JsonSerializer.Deserialize<ScalarFields>(input)!;
+        var actual = JsonSkimParser.Deserialize<ScalarFields>(input)!;
         Assert.Equal(expected.B, actual.B);
         Assert.Equal(expected.SB, actual.SB);
         Assert.Equal(expected.I16, actual.I16);
@@ -31,9 +30,15 @@ public class ProjectionTests
         Assert.Equal(expected.Bytes, actual.Bytes);
         Assert.Equal(expected.MaybeBytes, actual.MaybeBytes);
         Assert.Equal(expected.Values, actual.Values);
-        Assert.Null(JsonSkimParser.Deserialize<ProjectionScalars>("""{"Binary":null}"""u8)!.Binary);
-        Assert.True(float.IsPositiveInfinity(JsonSkimParser.Deserialize<ProjectionScalars>("""{"F32":1e40}"""u8)!.F32));
     }
+
+    [Fact]
+    public void NullBase64StringLeavesTheByteArrayNull() =>
+        Assert.Null(JsonSkimParser.Deserialize<ScalarFields>("""{"Binary":null}"""u8)!.Binary);
+
+    [Fact]
+    public void SingleOverflowBecomesInfinity() =>
+        Assert.True(float.IsPositiveInfinity(JsonSkimParser.Deserialize<ScalarFields>("""{"F32":1e40}"""u8)!.F32));
 
     [Theory]
     [InlineData("""{"B":256}""")]
@@ -47,15 +52,15 @@ public class ProjectionTests
     [InlineData("""{"WithOffset":"2024-02-29T00:00:00+15:00"}""")]
     [InlineData("""{"Binary":"!!!!"}""")]
     [InlineData("""{"Binary":[0,255]}""")]
-    public void InvalidProjectedScalarIsRejectedByBothReaders(string json)
+    public void InvalidScalarIsRejectedByBothReaders(string json)
     {
         var data = Encoding.UTF8.GetBytes(json);
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ProjectionScalars>(data));
-        Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<ProjectionScalars>(data));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ScalarFields>(data));
+        Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<ScalarFields>(data));
     }
 
     [Fact]
-    public void ProjectedFieldsMatchFrameworkAndSurviveInputReuse()
+    public void SelectedFieldsMatchFrameworkAndSurviveInputReuse()
     {
         byte[] source = """
             {
@@ -66,8 +71,8 @@ public class ProjectionTests
                 "Ignored":"not a number","more":[{"points":false}]
             }
             """u8.ToArray();
-        var reference = JsonSerializer.Deserialize<ProjectionRecord>(source)!;
-        var result = JsonSkimParser.Deserialize<ProjectionRecord>(source)!;
+        var reference = JsonSerializer.Deserialize<SampleRecord>(source)!;
+        var result = JsonSkimParser.Deserialize<SampleRecord>(source)!;
         Array.Clear(source);
 
         Assert.Equal(reference.Id, result.Id);
@@ -86,22 +91,27 @@ public class ProjectionTests
     }
 
     [Fact]
-    public void NullsAndDuplicateCollectionsUseLastValue()
+    public void NullRootReturnsNull()
     {
-        Assert.Null(JsonSkimParser.Deserialize<ProjectionRecord>(" null "u8));
-        var result = JsonSkimParser.Deserialize<ProjectionRecord>(
+        Assert.Null(JsonSkimParser.Deserialize<SampleRecord>(" null "u8));
+        Assert.Null(JsonSkimParser.Deserialize<SamplePoint>("null"u8));
+    }
+
+    [Fact]
+    public void DuplicateMembersUseTheLastValue()
+    {
+        var result = JsonSkimParser.Deserialize<SampleRecord>(
             """{"points":[null],"points":null,"Numbers":[1],"Numbers":[],"Flag":false,"Default":null}"""u8)!;
         Assert.Null(result.Points);
         Assert.Empty(result.Numbers!);
         Assert.False(result.Flag);
         Assert.Null(result.Default);
-        Assert.Null(JsonSkimParser.Deserialize<ProjectionPoint>("null"u8));
     }
 
     [Fact]
     public void EscapedAndLiteralBackslashNamesAreDistinct()
     {
-        var result = JsonSkimParser.Deserialize<ProjectionRecord>(
+        var result = JsonSkimParser.Deserialize<SampleRecord>(
             """{"a\n":1,"a\\n":2,"a\u000a":3,"a\u005cn":4,"s\u00e9":5}"""u8)!;
         Assert.Equal(3, result.Newline);
         Assert.Equal(4, result.BackslashN);
@@ -118,62 +128,29 @@ public class ProjectionTests
     [InlineData("""{"unknown":0e+}""")]
     [InlineData("""{"Id":1} null""")]
     [InlineData("""{"Id":1,}""")]
-    public void RejectsMalformedInputAndWrongProjectedTypes(string json)
+    public void RejectsMalformedInputAndWrongMemberTypes(string json)
     {
-        Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<ProjectionRecord>(Encoding.UTF8.GetBytes(json)));
+        Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<SampleRecord>(Encoding.UTF8.GetBytes(json)));
+    }
+
+    [Theory]
+    [InlineData("""{"points":[{}]}""")]
+    [InlineData("""{"other":[{}]}""")]
+    public void EnforcesConfiguredDepthInSelectedAndSkippedSubtrees(string json)
+    {
+        byte[] data = Encoding.UTF8.GetBytes(json);
+        Assert.NotNull(JsonSkimParser.Deserialize<SampleRecord>(data, 3));
+        Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<SampleRecord>(data, 2));
     }
 
     [Fact]
-    public void EnforcesConfiguredDepthInProjectedAndSkippedSubtrees()
+    public void InvalidUtf8InASkippedStringIsRejected()
     {
-        byte[] selected = """{"points":[{}]}"""u8.ToArray();
-        byte[] skipped = """{"other":[{}]}"""u8.ToArray();
-        foreach (byte[] json in new[] { selected, skipped })
-        {
-            Assert.NotNull(JsonSkimParser.Deserialize<ProjectionRecord>(json, 3));
-            Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<ProjectionRecord>(json, 2));
-        }
         byte[] invalidUtf8 = [.. """{"other":"a"""u8, 0xff, 0x22, 0x7d];
-        Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<ProjectionRecord>(invalidUtf8));
-        Assert.Throws<ArgumentOutOfRangeException>(() => JsonSkimParser.Deserialize<ProjectionRecord>(selected, 0));
+        Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<SampleRecord>(invalidUtf8));
     }
-}
 
-
-internal sealed class ProjectionScalars
-{
-    public byte B { get; set; }
-    public sbyte SB { get; set; }
-    public short I16 { get; set; }
-    public ushort U16 { get; set; }
-    public float F32 { get; set; }
-    public decimal Money { get; set; }
-    public Guid Key { get; set; }
-    public DateTime Time { get; set; }
-    public DateTimeOffset WithOffset { get; set; }
-    public byte[]? Binary { get; set; }
-    public List<byte>? Bytes { get; set; }
-    public byte?[]? MaybeBytes { get; set; }
-    public decimal?[]? Values { get; set; }
-}
-
-internal sealed class ProjectionRecord
-{
-    public int Id { get; set; }
-    public uint Unsigned { get; set; }
-    public ulong Large { get; set; }
-    public bool Flag { get; set; }
-    public string? Default { get; set; } = "missing";
-    public List<long?>? Numbers { get; set; }
-    [JsonPropertyName("points")] public ProjectionPoint?[]? Points { get; set; }
-    [JsonIgnore] public int Ignored { get; set; } = 17;
-    [JsonPropertyName("a\n")] public int Newline { get; set; }
-    [JsonPropertyName(@"a\n")] public int BackslashN { get; set; }
-    [JsonPropertyName("sé")] public int Accent { get; set; }
-}
-
-internal sealed class ProjectionPoint
-{
-    public double Value { get; set; }
-    [JsonPropertyName("_note")] public string? Note { get; set; }
+    [Fact]
+    public void MaxDepthMustBePositive() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => JsonSkimParser.Deserialize<SampleRecord>("{}"u8, 0));
 }

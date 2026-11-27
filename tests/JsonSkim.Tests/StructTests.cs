@@ -3,7 +3,7 @@ using Xunit;
 
 namespace JsonSkim.Tests;
 
-public class StructProjectionTests
+public class StructTests
 {
     [Fact]
     public void DecodeDirectlyIntoStackStorage()
@@ -32,11 +32,16 @@ public class StructProjectionTests
     }
 
     [Fact]
-    public void RejectsNullForNonNullableStructsAndValidatesIgnoredSuffix()
+    public void RejectsNullForNonNullableStructs()
     {
         Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<StructKey>("null"u8));
         Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<StructEnvelope>("""{"Key":null}"""u8));
         Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<StructEnvelope>("""{"Items":[null]}"""u8));
+    }
+
+    [Fact]
+    public void ValidatesIgnoredMembersAndTrailingInput()
+    {
         Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<StructKey>("""{"Status":200,"ElapsedUs":87,"x":[1,]}"""u8));
         Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<StructKey>("{} {}"u8));
     }
