@@ -1,0 +1,27 @@
+trace,method,phase,total_samples,inclusive_samples,frame
+worker-4012,JsonSkim,before,165,68,PublicFixtureStudy.SkimContext.__SimdJsonRead0(value class JsonSkim.ProjectionReader&)
+worker-4012,JsonSkim,before,165,21,JsonSkim.ProjectionReader.ReadPropertyName(bool&)
+worker-4012,JsonSkim,before,165,8,JsonSkim.ProjectionReader.SkipContainer()
+worker-4012,JsonSkim,after,524,498,PublicFixtureStudy.SkimContext.__SimdJsonRead0(value class JsonSkim.ProjectionReader&)
+worker-4012,JsonSkim,after,524,70,JsonSkim.ProjectionReader.SkipContainer()
+worker-4012,JsonSkim,after,524,4,"System.Collections.Generic.ArraySortHelper`1[PublicFixtureStudy.ProductKey].IntroSort(value class System.Span`1<!0>,int32,class System.Comparison`1<!0>)"
+worker-4012,JsonSkim,after,524,4,"System.Collections.Generic.ArraySortHelper`1[PublicFixtureStudy.ProductKey].Sort(value class System.Span`1<!0>,class System.Comparison`1<!0>)"
+worker-4025,JsonSkim,after,613,586,PublicFixtureStudy.SkimContext.__SimdJsonRead0(value class JsonSkim.ProjectionReader&)
+worker-4025,JsonSkim,after,613,98,JsonSkim.ProjectionReader.SkipContainer()
+worker-4025,JsonSkim,after,613,8,"System.Collections.Generic.ArraySortHelper`1[PublicFixtureStudy.ProductKey].IntroSort(value class System.Span`1<!0>,int32,class System.Comparison`1<!0>)"
+worker-4025,JsonSkim,after,613,8,"System.Collections.Generic.ArraySortHelper`1[PublicFixtureStudy.ProductKey].Sort(value class System.Span`1<!0>,class System.Comparison`1<!0>)"
+worker-4025,JsonSkim,after,613,3,"System.Collections.Generic.ArraySortHelper`1[PublicFixtureStudy.ProductKey].InsertionSort(value class System.Span`1<!0>,class System.Comparison`1<!0>)"
+worker-4025,JsonSkim,after,613,3,"System.Collections.Generic.ArraySortHelper`1[PublicFixtureStudy.ProductKey].IntrospectiveSort(value class System.Span`1<!0>,class System.Comparison`1<!0>)"
+worker-4025,JsonSkim,after,613,3,"System.MemoryExtensions.Sort(value class System.Span`1<!!0>,class System.Comparison`1<!!0>)"
+worker-4035,Utf8Reader,after,857,850,PublicFixtureStudy.ManualDecoder.Product(value class System.ReadOnlySpan`1<unsigned int8>)
+worker-4035,Utf8Reader,after,857,3,"System.Collections.Generic.ArraySortHelper`1[PublicFixtureStudy.ProductKey].IntroSort(value class System.Span`1<!0>,int32,class System.Comparison`1<!0>)"
+worker-4035,Utf8Reader,after,857,3,"System.Collections.Generic.ArraySortHelper`1[PublicFixtureStudy.ProductKey].Sort(value class System.Span`1<!0>,class System.Comparison`1<!0>)"
+worker-4045,Utf8Reader,before,196,138,PublicFixtureStudy.ManualDecoder.Product(value class System.ReadOnlySpan`1<unsigned int8>)
+worker-4045,Utf8Reader,before,196,2,"System.Collections.Generic.ArraySortHelper`1[PublicFixtureStudy.ProductKey].PickPivotAndPartition(value class System.Span`1<!0>,class System.Comparison`1<!0>)"
+worker-4045,Utf8Reader,before,196,2,"System.Collections.Generic.ArraySortHelper`1[PublicFixtureStudy.ProductKey].IntroSort(value class System.Span`1<!0>,int32,class System.Comparison`1<!0>)"
+worker-4045,Utf8Reader,before,196,2,"System.Collections.Generic.ArraySortHelper`1[PublicFixtureStudy.ProductKey].IntrospectiveSort(value class System.Span`1<!0>,class System.Comparison`1<!0>)"
+worker-4045,Utf8Reader,before,196,2,"System.Collections.Generic.ArraySortHelper`1[PublicFixtureStudy.ProductKey].Sort(value class System.Span`1<!0>,class System.Comparison`1<!0>)"
+worker-4045,Utf8Reader,before,196,2,"System.MemoryExtensions.Sort(value class System.Span`1<!!0>,class System.Comparison`1<!!0>)"
+worker-4045,Utf8Reader,after,737,729,PublicFixtureStudy.ManualDecoder.Product(value class System.ReadOnlySpan`1<unsigned int8>)
+worker-4045,Utf8Reader,after,737,2,"System.Collections.Generic.ArraySortHelper`1[PublicFixtureStudy.ProductKey].IntroSort(value class System.Span`1<!0>,int32,class System.Comparison`1<!0>)"
+worker-4045,Utf8Reader,after,737,2,"System.Collections.Generic.ArraySortHelper`1[PublicFixtureStudy.ProductKey].Sort(value class System.Span`1<!0>,class System.Comparison`1<!0>)"

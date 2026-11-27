@@ -1,0 +1,41 @@
+--- a/src/ProjectionReader.Strings.cs
++++ b/src/ProjectionReader.Strings.cs
+@@ -76,11 +76,11 @@
+     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+     private ulong GetStringStops(int start)
+     {
+-        ref byte first = ref MemoryMarshal.GetReference(input);
+-        var rawA = Vector128.LoadUnsafe(ref first, (nuint)start);
+-        var rawB = Vector128.LoadUnsafe(ref first, (nuint)(start + 16));
+-        var rawC = Vector128.LoadUnsafe(ref first, (nuint)(start + 32));
+-        var rawD = Vector128.LoadUnsafe(ref first, (nuint)(start + 48));
++        ref byte first = ref Unsafe.Add(ref MemoryMarshal.GetReference(input), start);
++        var rawA = Vector128.LoadUnsafe(ref first);
++        var rawB = Vector128.LoadUnsafe(ref first, 16);
++        var rawC = Vector128.LoadUnsafe(ref first, 32);
++        var rawD = Vector128.LoadUnsafe(ref first, 48);
+         if (AdvSimd.Arm64.IsSupported && AdvSimd.Arm64.MaxAcross((rawA | rawB) | (rawC | rawD)).ToScalar() >= 0x80
+             && !ProjectionUtf8.IsValidStringBlock(input, start, rawA, rawB, rawC, rawD))
+             Fail();
+@@ -104,8 +104,17 @@
+     }
+ 
+     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+-    private static Vector128<byte> StringStops16(Vector128<byte> value) =>
+-        Vector128.Equals(value, Vector128.Create((byte)'"')) |
+-        Vector128.Equals(value, Vector128.Create((byte)'\\')) |
+-        Vector128.LessThan(value, Vector128.Create((byte)32));
++    private static Vector128<byte> StringStops16(Vector128<byte> value)
++    {
++        if (AdvSimd.Arm64.IsSupported)
++        {
++            var normal = AdvSimd.Max(value, Vector128.Create((byte)31));
++            var lut = Vector128.Create((byte)0, 0, 34, 0, 0, 0, 0, 0, 0, 0, 0, 0, 92, 0, 0, 31);
++            var valid = AdvSimd.Arm64.VectorTableLookup(lut, normal & Vector128.Create((byte)15));
++            return Vector128.Equals(valid, normal);
++        }
++        return Vector128.Equals(value, Vector128.Create((byte)'"')) |
++               Vector128.Equals(value, Vector128.Create((byte)'\\')) |
++               Vector128.LessThan(value, Vector128.Create((byte)32));
++    }
+ }

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- JsonSrcGen 1.1.1 emits these warnings in its generated converter. -->
+    <NoWarn>$(NoWarn);CS8601;CS8619;CS8625;CA2259</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="GenJson" Version="1.11.0" />
+    <PackageReference Include="JsonSrcGen" Version="1.1.1" PrivateAssets="all" />
+    <PackageReference Include="Swifter.Core" Version="1.6.0.9" />
+    <InternalsVisibleTo Include="IsraelLot.SimdJson.Benchmarks" />
+  </ItemGroup>
+</Project>

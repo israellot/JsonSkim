@@ -1,0 +1,191 @@
+diff --git a/src/ProjectionReader.Skip.cs b/src/ProjectionReader.Skip.cs
+--- a/src/ProjectionReader.Skip.cs
++++ b/src/ProjectionReader.Skip.cs
+@@ -7,7 +7,7 @@
+ 
+ public ref partial struct ProjectionReader
+ {
+-    /// <summary>Consumes one JSON value, validating the grammar of any nested arrays and objects.</summary>
++    /// <summary>Consumes one JSON value, assuming well-formed UTF-8 JSON in skipped values.</summary>
+     public void SkipValue()
+     {
+         SkipWhitespace();
+@@ -16,7 +16,7 @@
+         if (value is (byte)'{' or (byte)'[')
+             SkipOrReuseContainer();
+         else
+-            SkipScalar(value);
++            LocateScalar(value);
+     }
+ 
+     private struct ValidatedRegion
+@@ -36,7 +36,7 @@
+         var remaining = input[position..];
+         if (remaining.Length < minimumLength)
+         {
+-            SkipContainer();
++            LocateContainer();
+             return;
+         }
+ 
+@@ -52,7 +52,7 @@
+         }
+ 
+         int start = position;
+-        SkipContainer();
++        LocateContainer();
+         int length = position - start;
+         if (length >= minimumLength)
+         {
+diff --git a/src/ProjectionReader.Boundary.cs b/src/ProjectionReader.Boundary.cs
+new file mode 100644
+--- /dev/null
++++ b/src/ProjectionReader.Boundary.cs
+@@ -0,0 +1,147 @@
++using System.Numerics;
++using System.Runtime.CompilerServices;
++using System.Runtime.InteropServices;
++using System.Runtime.Intrinsics;
++using System.Runtime.Intrinsics.Arm;
++
++namespace IsraelLot.SimdJson;
++
++public ref partial struct ProjectionReader
++{
++    [MethodImpl(MethodImplOptions.AggressiveInlining)]
++    private static ulong EqualMask(Vector128<byte> a, Vector128<byte> b, Vector128<byte> c, Vector128<byte> d, byte needle)
++    {
++        var weights = Vector128.Create(0x8040201008040201UL).AsByte();
++        var t = Vector128.Create(needle);
++        var ab = AdvSimd.Arm64.AddPairwise(Vector128.Equals(a, t) & weights, Vector128.Equals(b, t) & weights);
++        var cd = AdvSimd.Arm64.AddPairwise(Vector128.Equals(c, t) & weights, Vector128.Equals(d, t) & weights);
++        var pairs = AdvSimd.Arm64.AddPairwise(ab, cd);
++        return AdvSimd.Arm64.AddPairwise(pairs, pairs).AsUInt64().ToScalar();
++    }
++
++    // The caller has just passed an escaped quote. The following byte starts
++    // a fresh backslash run; no earlier source bytes are needed for parity.
++    private bool TryFinishEscapedString(ref int i)
++    {
++        ref byte first = ref MemoryMarshal.GetReference(input);
++        bool carry = false;
++        for (; i <= input.Length - 64; i += 64)
++        {
++            var a = Vector128.LoadUnsafe(ref first, (nuint)i);
++            var b = Vector128.LoadUnsafe(ref first, (nuint)(i + 16));
++            var c = Vector128.LoadUnsafe(ref first, (nuint)(i + 32));
++            var d = Vector128.LoadUnsafe(ref first, (nuint)(i + 48));
++            ulong quotes = EqualMask(a, b, c, d, (byte)'"');
++            ulong slashes = EqualMask(a, b, c, d, (byte)'\\');
++            bool hasQuote = quotes != 0;
++            quotes = StructuralIndex.UnescapedQuotes(quotes, slashes, ref carry);
++            if (quotes != 0)
++            {
++                position = i + BitOperations.TrailingZeroCount(quotes) + 1;
++                return true;
++            }
++            if (!hasQuote)
++            {
++                i += 64;
++                break;
++            }
++        }
++        if (carry && i < input.Length) i++;
++        return false;
++    }
++
++    private void LocateScalar(byte value)
++    {
++        if (value == '"')
++        {
++            int i = position + 1;
++            while (i < input.Length)
++            {
++                int offset = input[i..].IndexOf((byte)'"');
++                if (offset < 0) break;
++                int quote = i + offset;
++                int start = quote;
++                while (start > i && input[start - 1] == '\\') start--;
++                i = quote + 1;
++                if (((quote - start) & 1) == 0) { position = i; return; }
++                if (AdvSimd.Arm64.IsSupported && i <= input.Length - 64 && TryFinishEscapedString(ref i)) return;
++            }
++            Fail();
++        }
++        SkipScalar(value);
++    }
++
++    // All delimiters are meaningful outside strings on a well-formed JSON input.
++    // Track nesting for both container kinds and carry quoting across vector blocks.
++    private void LocateContainer()
++    {
++        int i = position + 1;
++        int levels = 1;
++        int available = maxDepth - depth;
++        if (available < 1) Fail();
++        bool quoted = false, pendingEscape = false;
++        ref byte start = ref MemoryMarshal.GetReference(input);
++        if (AdvSimd.Arm64.IsSupported)
++        {
++            for (; i <= input.Length - 64; i += 64)
++            {
++                var a = Vector128.LoadUnsafe(ref start, (nuint)i);
++                var b = Vector128.LoadUnsafe(ref start, (nuint)(i + 16));
++                var c = Vector128.LoadUnsafe(ref start, (nuint)(i + 32));
++                var d = Vector128.LoadUnsafe(ref start, (nuint)(i + 48));
++                ulong quotes = EqualMask(a, b, c, d, (byte)'"');
++                ulong slashes = EqualMask(a, b, c, d, (byte)'\\');
++                var fold = Vector128.Create((byte)32);
++                a |= fold;
++                b |= fold;
++                c |= fold;
++                d |= fold;
++                ulong opens = EqualMask(a, b, c, d, (byte)'{');
++                ulong closes = EqualMask(a, b, c, d, (byte)'}');
++                if (slashes != 0 || pendingEscape)
++                {
++                    quotes = StructuralIndex.UnescapedQuotes(quotes, slashes, ref pendingEscape);
++                }
++                ulong inside = quotes;
++                inside ^= inside << 1;
++                inside ^= inside << 2;
++                inside ^= inside << 4;
++                inside ^= inside << 8;
++                inside ^= inside << 16;
++                inside ^= inside << 32;
++                if (quoted) inside = ~inside;
++                quoted = (inside >> 63) != 0;
++                opens &= ~inside;
++                closes &= ~inside;
++                int up = BitOperations.PopCount(opens), down = BitOperations.PopCount(closes);
++                if (down < levels && up <= available - levels)
++                {
++                    levels += up - down;
++                    continue;
++                }
++                ulong events = opens | closes;
++                while (events != 0)
++                {
++                    int next = BitOperations.TrailingZeroCount(events);
++                    if ((opens & (1UL << next)) != 0)
++                    {
++                        if (++levels > available) Fail();
++                    }
++                    else if (--levels == 0) { position = i + next + 1; return; }
++                    events &= events - 1;
++                }
++            }
++        }
++        while (i < input.Length)
++        {
++            byte b = input[i++];
++            if (pendingEscape) { pendingEscape = false; continue; }
++            if (quoted && b == '\\') { pendingEscape = true; continue; }
++            if (b == '"') { quoted = !quoted; continue; }
++            if (quoted) continue;
++            if (b is (byte)'{' or (byte)'[') { if (++levels > available) Fail(); }
++            if (b is (byte)'}' or (byte)']' && --levels == 0) { position = i; return; }
++        }
++        Fail();
++    }
++}

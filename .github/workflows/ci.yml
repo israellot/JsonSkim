@@ -1,0 +1,48 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - run: dotnet build SimdJson.slnx -c Release
+      - name: Run unit tests
+        run: dotnet test tests/IsraelLot.SimdJson.Tests -c Release --no-build
+      - name: Run unit tests with hardware intrinsics disabled
+        env:
+          DOTNET_EnableHWIntrinsic: '0'
+        run: dotnet test tests/IsraelLot.SimdJson.Tests -c Release --no-build
+      - name: Verify JsonSkim allocation gate and packed Native AOT consumer
+        if: runner.os == 'Linux'
+        run: |
+          dotnet run -c Release --no-build --project benchmarks/RequestKey -- --verify
+          bash tools/test-jsonskim-package.sh --native-aot
+      - name: Cache pinned native sources and fixtures
+        if: runner.os != 'Windows'
+        uses: actions/cache@v5
+        with:
+          path: artifacts/reference/deps
+          key: simdjson-oracle-${{ hashFiles('tools/reference/verify.py') }}
+      - name: Compare managed and native DOM results
+        if: runner.os != 'Windows'
+        run: python3 tools/reference/verify.py
+      - name: Test the packed consumer on .NET 10 and 11
+        shell: bash
+        run: |
+          bash tools/test-package.sh net10.0
+          bash tools/test-package.sh net11.0

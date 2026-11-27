@@ -1,0 +1,28 @@
+--- a/src/ProjectionReader.Strings.cs
++++ b/src/ProjectionReader.Strings.cs
+@@ -81,10 +81,6 @@
+         var rawB = Vector128.LoadUnsafe(ref first, (nuint)(start + 16));
+         var rawC = Vector128.LoadUnsafe(ref first, (nuint)(start + 32));
+         var rawD = Vector128.LoadUnsafe(ref first, (nuint)(start + 48));
+-        if (AdvSimd.Arm64.IsSupported && AdvSimd.Arm64.MaxAcross((rawA | rawB) | (rawC | rawD)).ToScalar() >= 0x80
+-            && !ProjectionUtf8.IsValidStringBlock(input, start, rawA, rawB, rawC, rawD))
+-            Fail();
+-
+         var a = StringStops16(rawA);
+         var b = StringStops16(rawB);
+         var c = StringStops16(rawC);
+@@ -97,7 +93,13 @@
+             var ab = AdvSimd.Arm64.AddPairwise(a & weights, b & weights);
+             var cd = AdvSimd.Arm64.AddPairwise(c & weights, d & weights);
+             var pairs = AdvSimd.Arm64.AddPairwise(ab, cd);
+-            return AdvSimd.Arm64.AddPairwise(pairs, pairs).AsUInt64().ToScalar();
++            ulong stops = AdvSimd.Arm64.AddPairwise(pairs, pairs).AsUInt64().ToScalar();
++            // Carry a scalar mask across the optional validator call rather than
++            // keeping all four original vector values live after the call.
++            if (AdvSimd.Arm64.MaxAcross((rawA | rawB) | (rawC | rawD)).ToScalar() >= 0x80
++                && !ProjectionUtf8.IsValidStringBlock(input, start, rawA, rawB, rawC, rawD))
++                Fail();
++            return stops;
+         }
+         return a.ExtractMostSignificantBits() | ((ulong)b.ExtractMostSignificantBits() << 16) |
+             ((ulong)c.ExtractMostSignificantBits() << 32) | ((ulong)d.ExtractMostSignificantBits() << 48);

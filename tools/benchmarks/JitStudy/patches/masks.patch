@@ -1,0 +1,56 @@
+--- a/src/ProjectionReader.Strings.cs
++++ b/src/ProjectionReader.Strings.cs
+@@ -3,6 +3,7 @@
+ using System.Runtime.InteropServices;
+ using System.Runtime.Intrinsics;
+ using System.Runtime.Intrinsics.Arm;
++using System.Runtime.Intrinsics.X86;
+ 
+ namespace IsraelLot.SimdJson;
+ 
+@@ -77,6 +78,24 @@
+     private ulong GetStringStops(int start)
+     {
+         ref byte first = ref MemoryMarshal.GetReference(input);
++        // Clamp the 32 control bytes to 0x1f. The three remaining stop
++        // byte values (0x1f, 0x22, 0x5c) have distinct low nibbles.
++        // PSHUFB selects their candidate from a lane-local table; a high
++        // input bit selects zero and so cannot match a non-ASCII byte.
++        if (Avx512BW.IsSupported)
++        {
++            var block = Vector512.LoadUnsafe(ref first, (nuint)start);
++            var clamped = Avx512BW.Max(block, Vector512.Create((byte)31));
++            var candidates = Avx512BW.Shuffle(Vector512.Create(StopCandidates32(), StopCandidates32()), clamped);
++            return Avx512BW.CompareEqual(clamped, candidates).ExtractMostSignificantBits();
++        }
++        if (Avx2.IsSupported)
++        {
++            ref byte block = ref Unsafe.Add(ref first, start);
++            uint low = StringStops32(Vector256.LoadUnsafe(ref block));
++            uint high = StringStops32(Vector256.LoadUnsafe(ref block, 32));
++            return low | ((ulong)high << 32);
++        }
+         var rawA = Vector128.LoadUnsafe(ref first, (nuint)start);
+         var rawB = Vector128.LoadUnsafe(ref first, (nuint)(start + 16));
+         var rawC = Vector128.LoadUnsafe(ref first, (nuint)(start + 32));
+@@ -104,6 +123,20 @@
+     }
+ 
+     [MethodImpl(MethodImplOptions.AggressiveInlining)]
++    private static Vector256<byte> StopCandidates32()
++    {
++        var table = Vector128.Create((byte)0, 0, 34, 0, 0, 0, 0, 0, 0, 0, 0, 0, 92, 0, 0, 31);
++        return Vector256.Create(table, table);
++    }
++
++    [MethodImpl(MethodImplOptions.AggressiveInlining)]
++    private static uint StringStops32(Vector256<byte> block)
++    {
++        var clamped = Avx2.Max(block, Vector256.Create((byte)31));
++        return Avx2.CompareEqual(clamped, Avx2.Shuffle(StopCandidates32(), clamped)).ExtractMostSignificantBits();
++    }
++
++    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+     private static Vector128<byte> StringStops16(Vector128<byte> value) =>
+         Vector128.Equals(value, Vector128.Create((byte)'"')) |
+         Vector128.Equals(value, Vector128.Create((byte)'\\')) |

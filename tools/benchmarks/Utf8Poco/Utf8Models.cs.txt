@@ -1,0 +1,91 @@
+using System.Text.Json.Serialization;
+
+namespace Utf8Models;
+
+public sealed partial class TwitterFeed
+{
+    [JsonPropertyName("statuses")]
+    public Tweet[] Statuses { get; set; } = null!;
+}
+
+public sealed partial class Tweet
+{
+    [JsonPropertyName("id")]
+    public long Id { get; set; }
+    [JsonPropertyName("user")]
+    public TwitterUser User { get; set; } = null!;
+}
+
+public sealed partial class TwitterUser
+{
+    [JsonPropertyName("screen_name")]
+    public Memory<byte> ScreenName { get; set; }
+}
+
+public sealed partial class ConcertCatalog
+{
+    [JsonPropertyName("performances")]
+    public Performance[] Performances { get; set; } = null!;
+}
+
+public sealed partial class Performance
+{
+    [JsonPropertyName("eventId")]
+    public long EventId { get; set; }
+    [JsonPropertyName("start")]
+    public long Start { get; set; }
+}
+
+public sealed partial class FeatureCollection
+{
+    [JsonPropertyName("type")]
+    public Memory<byte> Type { get; set; }
+    [JsonPropertyName("features")]
+    public MapFeature[] Features { get; set; } = null!;
+}
+
+public sealed partial class MapFeature
+{
+    [JsonPropertyName("type")]
+    public Memory<byte> Type { get; set; }
+    [JsonPropertyName("properties")]
+    public FeatureProperties Properties { get; set; } = null!;
+    [JsonPropertyName("geometry")]
+    public FeatureGeometry Geometry { get; set; } = null!;
+}
+
+public sealed partial class FeatureProperties
+{
+    [JsonPropertyName("name")]
+    public Memory<byte> Name { get; set; }
+}
+
+public sealed partial class FeatureGeometry
+{
+    [JsonPropertyName("type")]
+    public Memory<byte> Type { get; set; }
+}
+
+public sealed partial class RequestBatch
+{
+    [JsonPropertyName("requests")]
+    public RequestSummary[] Requests { get; set; } = null!;
+}
+
+public sealed partial class RequestSummary
+{
+    [JsonPropertyName("id")]
+    public long Id { get; set; }
+    [JsonPropertyName("routing")]
+    public RouteSummary Routing { get; set; } = null!;
+    [JsonPropertyName("status")]
+    public int Status { get; set; }
+}
+
+public sealed partial class RouteSummary
+{
+    [JsonPropertyName("service")]
+    public Memory<byte> Service { get; set; }
+    [JsonPropertyName("elapsedMs")]
+    public double ElapsedMs { get; set; }
+}

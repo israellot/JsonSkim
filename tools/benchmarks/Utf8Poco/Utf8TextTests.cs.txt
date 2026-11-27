@@ -1,0 +1,64 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using Xunit;
+
+namespace IsraelLot.SimdJson.Tests;
+
+[SimdJsonSerializable(typeof(Utf8Fields), GenerateBorrowedUtf8 = true)]
+internal static partial class Utf8FieldContext { }
+internal sealed class Utf8Fields
+{
+    public Memory<byte>[] Items { get; set; } = [];
+    public Memory<byte>? Optional { get; set; }
+    public Memory<byte> Text { get; set; }
+}
+
+public class Utf8TextTests
+{
+    [Fact]
+    public void PlainTextBorrowsAnOffsetSliceAndEscapedTextOwnsDecodedBytes()
+    {
+        string wire = """{"Items":["café 東京 🚀","a\"b\\c\/d\b\f\n\r\t\u0000\u6771\uD83D\uDE80",""],"Optional":null}""";
+        byte[] backing = Encoding.UTF8.GetBytes("prefix" + wire + "suffix");
+        var slice = backing.AsMemory(6, Encoding.UTF8.GetByteCount(wire));
+        var borrowed = Utf8FieldContext.DeserializeBorrowedUtf8Fields(slice)!;
+        var copied = Utf8FieldContext.DeserializeUtf8Fields(slice.Span)!;
+        Assert.Null(borrowed.Optional);
+        Assert.Empty(borrowed.Items[2].ToArray());
+        string[] expected = ["café 東京 🚀", "a\"b\\c/d\b\f\n\r\t\0東🚀", ""];
+        for (int i = 0; i < expected.Length; i++)
+        {
+            Assert.True(borrowed.Items[i].Span.SequenceEqual(Encoding.UTF8.GetBytes(expected[i])));
+            Assert.True(copied.Items[i].Span.SequenceEqual(borrowed.Items[i].Span));
+        }
+        Assert.True(MemoryMarshal.TryGetArray<byte>(borrowed.Items[0], out var plain));
+        Assert.Same(backing, plain.Array);
+        Assert.True(MemoryMarshal.TryGetArray<byte>(borrowed.Items[1], out var escaped));
+        Assert.NotSame(backing, escaped.Array);
+        borrowed.Items[0].Span[0] = (byte)'X';
+        Assert.Equal((byte)'X', backing[plain.Offset]);
+        Assert.Equal((byte)'c', copied.Items[0].Span[0]);
+        slice.Span.Clear();
+        Assert.Equal(expected[1], Encoding.UTF8.GetString(borrowed.Items[1].Span));
+    }
+
+    [Theory]
+    [InlineData("{\"Text\":null}")]
+    [InlineData("{\"Text\":false}")]
+    [InlineData("{\"Text\":\"\\uD800\"}")]
+    [InlineData("{\"Text\":\"\\q\"}")]
+    public void RejectsInvalidSelectedText(string json) =>
+        Assert.Throws<JsonException>(() => Utf8FieldContext.DeserializeBorrowedUtf8Fields(Encoding.UTF8.GetBytes(json)));
+
+    [Fact]
+    public void RejectsMalformedUtf8AndAcceptsNonBase64Text()
+    {
+        byte[] bad = "{\"Text\":\"bad!\"}"u8.ToArray();
+        bad[10] = 255;
+        Assert.Throws<JsonException>(() => Utf8FieldContext.DeserializeBorrowedUtf8Fields(bad));
+        var value = Utf8FieldContext.DeserializeBorrowedUtf8Fields("""{"Text":"hello world!","Optional":""}"""u8.ToArray())!;
+        Assert.True(value.Text.Span.SequenceEqual("hello world!"u8));
+        Assert.True(value.Optional.HasValue && value.Optional.Value.IsEmpty);
+    }
+}

@@ -1,0 +1,98 @@
+--- a/src/ProjectionReader.Skip.cs
++++ b/src/ProjectionReader.Skip.cs
+@@ -1,6 +1,7 @@
+ using System.Buffers.Binary;
+ using System.Numerics;
+ using System.Runtime.CompilerServices;
++using System.Runtime.InteropServices;
+ 
+ namespace IsraelLot.SimdJson;
+ 
+@@ -177,24 +178,24 @@
+     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+     private static int NumberEnd(ReadOnlySpan<byte> bytes, int i)
+     {
+-        if (i < bytes.Length && bytes[i] == '-') i++;
+-        if (i >= bytes.Length || (uint)(bytes[i] - '0') > 9) return ~i;
++        if ((uint)i < (uint)bytes.Length && bytes[i] == '-') i++;
++        if ((uint)i >= (uint)bytes.Length || (uint)(bytes[i] - '0') > 9) return ~i;
+         if (bytes[i++] != '0')
+             i = EndOfDigits(bytes, i);
+-        else if (i < bytes.Length && (uint)(bytes[i] - '0') <= 9)
++        else if ((uint)i < (uint)bytes.Length && (uint)(bytes[i] - '0') <= 9)
+             return ~i;
+ 
+-        if (i < bytes.Length && bytes[i] == '.')
++        if ((uint)i < (uint)bytes.Length && bytes[i] == '.')
+         {
+             i++;
+-            if (i == bytes.Length || (uint)(bytes[i] - '0') > 9) return ~i;
++            if ((uint)i >= (uint)bytes.Length || (uint)(bytes[i] - '0') > 9) return ~i;
+             i = EndOfDigits(bytes, i + 1);
+         }
+-        if (i < bytes.Length && (bytes[i] | 0x20) == 'e')
++        if ((uint)i < (uint)bytes.Length && (bytes[i] | 0x20) == 'e')
+         {
+             i++;
+-            if (i < bytes.Length && bytes[i] is (byte)'+' or (byte)'-') i++;
+-            if (i == bytes.Length || (uint)(bytes[i] - '0') > 9) return ~i;
++            if ((uint)i < (uint)bytes.Length && bytes[i] is (byte)'+' or (byte)'-') i++;
++            if ((uint)i >= (uint)bytes.Length || (uint)(bytes[i] - '0') > 9) return ~i;
+             i = EndOfDigits(bytes, i + 1);
+         }
+         return i;
+@@ -207,11 +208,11 @@
+     {
+         int level = 1;
+         int i = start + 1;
+-        while (i < bytes.Length)
++        while ((uint)i < (uint)bytes.Length)
+         {
+             while (bytes[i] == '[')
+             {
+-                if (++level > availableDepth || ++i == bytes.Length) goto Fallback;
++                if (++level > availableDepth || (uint)++i >= (uint)bytes.Length) goto Fallback;
+                 if (bytes[i] == ']') goto CloseArrays;
+             }
+             i = NumberEnd(bytes, i);
+@@ -221,7 +222,7 @@
+                 break;
+             }
+         CloseArrays:
+-            while (i < bytes.Length && bytes[i] == ']')
++            while ((uint)i < (uint)bytes.Length && bytes[i] == ']')
+             {
+                 i++;
+                 if (--level == 0)
+@@ -230,7 +231,7 @@
+                     return true;
+                 }
+             }
+-            if (i >= bytes.Length || bytes[i] != ',') break;
++            if ((uint)i >= (uint)bytes.Length || bytes[i] != ',') break;
+             i++;
+         }
+     Fallback:
+@@ -243,16 +244,20 @@
+     {
+         // A word of ASCII digits has no high bit set in any lane after adding
+         // (0x7f - '9') or subtracting '0'. This handles long decimal runs eight at a time.
++        // NumberEnd supplies an index in [0, Length]. The loop guard proves all
++        // eight bytes are readable; the tail below keeps its single-byte guard.
++        ref byte first = ref MemoryMarshal.GetReference(bytes);
+         while (i <= bytes.Length - 8)
+         {
+-            ulong word = BinaryPrimitives.ReadUInt64LittleEndian(bytes[i..]);
++            ulong word = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref first, (nuint)(uint)i));
++            if (!BitConverter.IsLittleEndian) word = BinaryPrimitives.ReverseEndianness(word);
+             ulong nonDigits = ((word + 0x4646464646464646UL) | (word - 0x3030303030303030UL)) & 0x8080808080808080UL;
+             // A digit causes neither carry nor borrow into the next byte, so the
+             // lowest marked byte is always the first non-digit.
+             if (nonDigits != 0) return i + (BitOperations.TrailingZeroCount(nonDigits) >> 3);
+             i += 8;
+         }
+-        while (i < bytes.Length && (uint)(bytes[i] - '0') <= 9) i++;
++        while ((uint)i < (uint)bytes.Length && (uint)(bytes[i] - '0') <= 9) i++;
+         return i;
+     }
+ }

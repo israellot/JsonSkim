@@ -1,0 +1,31 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics.X86;
+
+namespace IsraelLot.SimdJson;
+
+// Compiled only into the benchmark job's isolated variants.
+public ref partial struct ProjectionReader
+{
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private ulong StudyMask(int start) => GetStringStops(start);
+
+    public static void VerifyStudyMask()
+    {
+        byte[] bytes = new byte[95];
+        Array.Fill(bytes, (byte)'A');
+        var reader = new ProjectionReader(bytes);
+        for (int start = 0; start < 32; start++)
+        for (int lane = 0; lane < 64; lane++)
+        {
+            for (int value = 0; value <= 255; value++)
+            {
+                bytes[start + lane] = (byte)value;
+                ulong expected = value < 32 || value == '"' || value == '\\' ? 1UL << lane : 0;
+                if (reader.StudyMask(start) != expected)
+                    throw new InvalidOperationException($"Incorrect mask at {start}, lane {lane}, byte {value}.");
+            }
+            bytes[start + lane] = (byte)'A';
+        }
+        Console.WriteLine($"524288 exact mask checks passed. AVX2={Avx2.IsSupported}, AVX512BW={Avx512BW.IsSupported}");
+    }
+}

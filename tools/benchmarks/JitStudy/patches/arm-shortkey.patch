@@ -1,0 +1,37 @@
+--- a/generator/ProjectionGenerator.cs
++++ b/generator/ProjectionGenerator.cs
+@@ -141,7 +141,7 @@
+                 string key = SymbolDisplay.FormatLiteral(name, true) + "u8";
+                 string target = SymbolEqualityComparer.Default.Equals(type, property.ContainingType)
+                     ? "result" : $"(({TypeName(property.ContainingType)})result)";
+-                Line($"{(i == 0 ? "if" : "else if")} (escaped ? {Reader}.NameEquals(name, {key}) : global::System.MemoryExtensions.SequenceEqual<byte>(name, {key}))");
++                Line($"{(i == 0 ? "if" : "else if")} (escaped ? {Reader}.NameEquals(name, {key}) : {PlainNameComparison(name, key)})");
+                 Line($"    {target}.@{property.Name} = {ReadExpression(property.Type, property)};");
+             }
+             Line(properties.Count == 0 ? "reader.SkipValue();" : "else reader.SkipValue();");
+@@ -151,6 +151,25 @@
+             Line("return result;");
+         }
+ 
++        private static string PlainNameComparison(string name, string literal)
++        {
++            // The generated comparison must also work on big-endian runtimes.
++            // An exact length guard bounds the fixed-width read.
++            if (name.Length is not (1 or 2 or 4) || name.Any(c => c > 0x7f))
++                return $"global::System.MemoryExtensions.SequenceEqual<byte>(name, {literal})";
++
++            uint value = 0;
++            for (int i = 0; i < name.Length; i++)
++                value |= (uint)name[i] << (8 * i);
++            string read = name.Length switch
++            {
++                1 => "name[0]",
++                2 => "global::System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(name)",
++                _ => "global::System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(name)"
++            };
++            return $"(name.Length == {name.Length} && {read} == 0x{value:X}u)";
++        }
++
+         private static List<(IPropertySymbol Property, string Name)> GetProperties(INamedTypeSymbol type)
+         {
+             var result = new List<(IPropertySymbol, string)>();

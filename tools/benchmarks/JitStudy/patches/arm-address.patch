@@ -1,0 +1,20 @@
+--- a/src/ProjectionReader.Strings.cs
++++ b/src/ProjectionReader.Strings.cs
+@@ -76,11 +76,12 @@
+     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+     private ulong GetStringStops(int start)
+     {
+-        ref byte first = ref MemoryMarshal.GetReference(input);
+-        var rawA = Vector128.LoadUnsafe(ref first, (nuint)start);
+-        var rawB = Vector128.LoadUnsafe(ref first, (nuint)(start + 16));
+-        var rawC = Vector128.LoadUnsafe(ref first, (nuint)(start + 32));
+-        var rawD = Vector128.LoadUnsafe(ref first, (nuint)(start + 48));
++        // All four loads are inside the 64-byte block checked by TryGetStringStops.
++        ref byte block = ref Unsafe.Add(ref MemoryMarshal.GetReference(input), (nuint)(uint)start);
++        var rawA = Vector128.LoadUnsafe(ref block);
++        var rawB = Vector128.LoadUnsafe(ref block, 16);
++        var rawC = Vector128.LoadUnsafe(ref block, 32);
++        var rawD = Vector128.LoadUnsafe(ref block, 48);
+         if (AdvSimd.Arm64.IsSupported && AdvSimd.Arm64.MaxAcross((rawA | rawB) | (rawC | rawD)).ToScalar() >= 0x80
+             && !ProjectionUtf8.IsValidStringBlock(input, start, rawA, rawB, rawC, rawD))
+             Fail();

@@ -1,0 +1,35 @@
+# Projection reader JIT study on native x64
+
+The numeric range-check change reduced median time for the number-heavy Canada projection by **19.5%**, from **1.147 ms to 0.924 ms**, and for the 29.87 MB request batch by **6.2%**, from **22.549 ms to 21.157 ms**. The wider SIMD mask reduced its isolated leaf from 46 instructions to 15 and gave mixed end-to-end results. On the batch it increased latency by 4.8%. Combining range-check changes with outlined whitespace handling reduced the median on all seven inputs in this run.
+
+This is a supplemental experiment on an **AMD EPYC 9V74** GitHub-hosted Ubuntu 24.04.5 VM, with two logical CPUs on one visible core and .NET 10.0.3 x64, SDK 10.0.103. The preceding x64 library comparison used an Intel Xeon 6975P-C. All before/after percentages below compare variants on the AMD VM. [Source, workflow and raw artifacts](https://github.com/israellot/simdjson-csharp-benchmarks/actions/runs/45912939893) · [Earlier Intel comparison](Json-library-comparison-x64.md)
+
+## Where the instructions went
+
+**Numeric range checks.** The range patch uses unsigned index/length guards and performs the unaligned 8-byte digit load under the existing guard proving all eight bytes fit. Endianness handling remains explicit. In the Canada-warmed, fully promoted Tier 1 listing, `TrySkipNumericArrays` fell from 335 to 251 static instructions (1,214 to 874 bytes). The old body contained two calls to argument-range throw helpers and one to `CORINFO_HELP_RNGCHKFAIL`; the new Tier 1 body had zero such calls. The Tier 1 OSR bodies still contain one range-failure helper, and the non-tiered FullOpts listing went from 1,209 to 873 bytes with one such helper remaining. These are redundant exception paths the JIT emitted in addition to the algorithm's input guards. [Range patch](../tools/benchmarks/JitStudy/patches/range.patch) · [Original Tier 1 listing](../artifacts/asm-study/native/45912939893/disasm/asm/baseline-canada-tiered.asm) · [Range Tier 1 listing](../artifacts/asm-study/native/45912939893/disasm/asm/range-canada-tiered.asm)
+
+**Inlining and code expansion.** The dispatch patch keeps the no-whitespace guard inline and moves the longer indentation scan to `SkipWhitespaceRun`. In the non-PGO FullOpts Twitter-root reader, code size fell from 1,875 to 1,183 bytes (543 to 331 static instructions). In the dynamically profiled Tier 1 reader on distinct compact Twitter it fell from 4,684 to 4,612 bytes (1,187 to 1,171 instructions). The production-tier difference was considerably smaller than the FullOpts difference. Dispatch alone improved formatted CITM by 6.5%, while compact CITM slowed by 17.8%. [Dispatch patch](../tools/benchmarks/JitStudy/patches/dispatch.patch) · [Original compact Twitter tiers](../artifacts/asm-study/native/45912939893/disasm/asm/baseline-twitter_compact_distinct-tiered.asm) · [Dispatch compact Twitter tiers](../artifacts/asm-study/native/45912939893/disasm/asm/dispatch-twitter_compact_distinct-tiered.asm)
+
+**String masks.** The original 64-byte leaf loaded four XMM vectors, sign-extended four offsets, combined eight comparisons for quote/backslash with four unsigned control-byte comparisons, copied four 16-bit predicate masks to general registers, then shifted and merged them. The candidate clamps controls to 31, uses one lane-local byte shuffle to select among 31, quote and backslash, compares once, and extracts one 64-bit mask with `kmovq`. The FullOpts leaf went from **46 instructions / 217 bytes to 15 / 82**, including the prologue and return. The Tier 1 compact-Twitter `SkipContainer` uses four such inlined sites. Its body went from 7,243 to 6,676 bytes, and the original 16 `kmovw` instructions became four `kmovq` instructions. One opportunity remains visible in the candidate: the JIT assembles the 64-byte table with a stack vector load and two `vinsertf32x8` instructions. A directly representable 64-byte literal could be tested separately. [Original native mask assembly](asm/x64/mask-before.asm) · [Candidate native mask assembly](asm/x64/mask-after.asm) · [Mask patch](../tools/benchmarks/JitStudy/patches/masks.patch)
+
+Both native mask probes, including the one labeled AVX2, reported `Avx512BW.IsSupported=true` and emitted identical assembly. The candidate used ZMM registers on this machine. Each probe made 524,288 exact lane-mask comparisons; the native job did **not** exercise the two-YMM AVX2 fallback. The OS also denied hardware performance counters. Static instruction counts are counts of instruction lines in a selected JIT body. The timings below measure full projection latency, and the experiment did not measure instructions retired per parse.
+
+## Warmed end-to-end medians
+
+Times are milliseconds per complete, validated input. `dispatch` is the outlined whitespace path. The four remaining columns identify the corresponding combinations of individual changes. The [CSV](Projection-jit-x64.csv) includes all 56 medians, means, standard deviations, allocations, per-launch medians and runtime module IDs.
+
+| Input | Baseline | Range | Dispatch | Masks | Masks + range | Masks + dispatch | Range + dispatch | All |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Twitter | 0.259 | 0.262 | 0.247 | 0.333 | 0.267 | 0.257 | 0.238 | 0.238 |
+| Twitter compact | 0.193 | 0.172 | 0.176 | 0.184 | 0.201 | 0.179 | 0.163 | 0.175 |
+| Twitter compact, distinct | 0.244 | 0.238 | 0.234 | 0.243 | 0.240 | 0.250 | 0.230 | 0.312 |
+| CITM | 0.744 | 0.724 | 0.696 | 0.741 | 0.714 | 0.691 | 0.688 | 0.681 |
+| CITM compact | 0.278 | 0.257 | 0.327 | 0.279 | 0.257 | 0.275 | 0.258 | 0.256 |
+| Canada | 1.147 | 0.924 | 1.175 | 1.151 | 0.926 | 1.150 | 0.928 | 0.924 |
+| Request batch | 22.549 | 21.157 | 22.674 | 23.628 | 22.515 | 23.376 | 21.081 | 22.426 |
+
+The mask alone ranged from 4.8% lower median latency on compact Twitter to 28.4% higher on formatted Twitter. In the latter case the three mask launch medians were 0.335, 0.389 and 0.264 ms, against 0.255, 0.261 and 0.261 ms for the baseline. The combined `all` variant was 27.6% slower on distinct compact Twitter; its launch medians were 0.245, 0.379 and 0.309 ms. These rows warrant a repeat before assigning a durable performance penalty to a particular instruction sequence. The range-plus-dispatch batch medians were 22.549 ms before and 21.081 ms after, a 6.5% reduction. Allocations were unchanged across all variants for each workload.
+
+## Measurement conditions
+
+BenchmarkDotNet 0.15.8 used three fresh-process launches, five warmup iterations, and eight measured iterations per launch with a 200 ms target. The actual-workload samples existed for all three launches of each case. Each of the eight variants logged one distinct runtime module ID across all 21 dataset/launch combinations. Setup verified each projected POCO graph. All 90 unit tests passed for the baseline and the combined candidate. FullOpts and tiered disassembly were collected separately from timing. [Benchmark driver](../tools/benchmarks/JitStudy/Program.cs) · [Study script](../tools/benchmarks/run_jit_study.sh)

@@ -1,0 +1,21 @@
+"cpu","architecture","workload","decoder","median_batch_ms","stddev_batch_ms","managed_bytes_per_batch"
+"Apple M3 Max","Arm64","Task=Decode","JsonSkim",0.50325065625,0.026031110117114648,0
+"Apple M3 Max","Arm64","Task=Decode","SystemTextJson",2.5645221354166665,0.04272766230007319,32768
+"Apple M3 Max","Arm64","Task=Decode","Utf8Reader",2.4676874791666665,0.013902026171065753,0
+"Apple M3 Max","Arm64","Task=Decode","SystemTextJsonChecked",2.7253693541666664,0.06829067206406884,32768
+"Apple M3 Max","Arm64","Task=Decode","Utf8ReaderChecked",2.641184885416667,0.02503634874874787,0
+"Apple M3 Max","Arm64","Task=FilterAndSort","JsonSkim",0.5146640625,0.008031947300424506,0
+"Apple M3 Max","Arm64","Task=FilterAndSort","SystemTextJson",2.6053869427083334,0.025762824352956598,32768
+"Apple M3 Max","Arm64","Task=FilterAndSort","Utf8Reader",2.5916540833333337,0.0754307096485771,0
+"Apple M3 Max","Arm64","Task=FilterAndSort","SystemTextJsonChecked",2.8417900390625,0.02896685717888178,32768
+"Apple M3 Max","Arm64","Task=FilterAndSort","Utf8ReaderChecked",2.7636875,0.02490272213612788,0
+"AMD EPYC 9V74","X64","Task=Decode","JsonSkim",0.727668375,0.030870433287128223,0
+"AMD EPYC 9V74","X64","Task=Decode","SystemTextJson",3.2039850078125,0.08709872480742875,32768
+"AMD EPYC 9V74","X64","Task=Decode","Utf8Reader",3.03793140625,0.25761369684614105,0
+"AMD EPYC 9V74","X64","Task=Decode","SystemTextJsonChecked",3.3751592265625,0.06954061785622437,32768
+"AMD EPYC 9V74","X64","Task=Decode","Utf8ReaderChecked",3.224252078125,0.03842085038466753,0
+"AMD EPYC 9V74","X64","Task=FilterAndSort","JsonSkim",0.729547296875,0.0071535973781661835,0
+"AMD EPYC 9V74","X64","Task=FilterAndSort","SystemTextJson",3.1503291015625,0.2796935391980577,32768
+"AMD EPYC 9V74","X64","Task=FilterAndSort","Utf8Reader",3.005733203125,0.06759656372079156,0
+"AMD EPYC 9V74","X64","Task=FilterAndSort","SystemTextJsonChecked",3.37936875,0.06533423101252062,32768
+"AMD EPYC 9V74","X64","Task=FilterAndSort","Utf8ReaderChecked",3.21771340625,0.2135002983825499,0
