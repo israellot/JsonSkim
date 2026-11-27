@@ -1,6 +1,8 @@
 # JsonSkim
 
-JsonSkim reads **just the JSON fields your .NET 10 application uses** into a class, struct, or record. For example, a catalog import can read the SKU and sale price of every product while skipping descriptions, images, and reviews. Define the result type and call the generated parser. It validates the entire document without building a JSON DOM.
+This is a library that does one thing and one thing only: it parses json into compile time known structures, fast. This is not a general purpose json library, nor it wants to be. 
+
+JsonSkim reads **just the JSON fields your application uses** into a class, struct, or record. For example, a catalog import can read the SKU and sale price of every product while skipping descriptions, images, and reviews. Define the result type and call the generated parser. It validates the entire document without building a JSON DOM.
 
 On a public Best Buy sample, JsonSkim decoded three fields from 78 products **5.29× as fast as source-generated System.Text.Json** on an Apple M3 Max and **4.92× as fast** on an Intel Xeon 6975P-C. The benchmark reused a result array and measured zero managed bytes allocated by JsonSkim per batch. [Measurements and workloads](benchmarks/PublicFixtures/README.md)
 
