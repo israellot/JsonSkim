@@ -31,7 +31,9 @@ jobs:
         run: dotnet tool install coverlet.console --version 6.0.4 --tool-path "$RUNNER_TEMP/tools"
       - name: Measure the runtime and source generator
         run: |
-          dotnet build tests/JsonSkim.Tests -c Release
+          # A CI build records sources as /_/ paths. Coverlet cannot find those files
+          # and skips both assemblies, so build this copy with local paths.
+          dotnet build tests/JsonSkim.Tests -c Release -p:ContinuousIntegrationBuild=false
           "$RUNNER_TEMP/tools/coverlet" tests/JsonSkim.Tests/bin/Release/net10.0/JsonSkim.Tests.dll \
             --target dotnet --targetargs 'test tests/JsonSkim.Tests -c Release --no-build' \
             --include '[JsonSkim]*' --include '[JsonSkim.Generator]*' \
