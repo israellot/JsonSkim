@@ -1,6 +1,7 @@
 # JsonSkim
 
-[![NuGet package from source](https://img.shields.io/badge/NuGet-local%20package-blue)](CONTRIBUTING.md#build-and-test)
+[![NuGet version](https://img.shields.io/nuget/v/JsonSkim)](https://www.nuget.org/packages/JsonSkim)
+[![NuGet downloads](https://img.shields.io/nuget/dt/JsonSkim)](https://www.nuget.org/packages/JsonSkim)
 [![CI status](https://github.com/israellot/JsonSkim/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/israellot/JsonSkim/actions/workflows/ci.yml?query=branch%3Amain)
 [![Line coverage](.github/badges/lines.svg)](https://github.com/israellot/JsonSkim/actions/workflows/coverage.yml?query=branch%3Amain+event%3Apush)
 [![Branch coverage](.github/badges/branches.svg)](https://github.com/israellot/JsonSkim/actions/workflows/coverage.yml?query=branch%3Amain+event%3Apush)
