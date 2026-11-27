@@ -1,5 +1,11 @@
 # JsonSkim
 
+[![NuGet package from source](https://img.shields.io/badge/NuGet-local%20package-blue)](#read-your-first-product)
+[![CI status](https://github.com/israellot/JsonSkim/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/israellot/JsonSkim/actions/workflows/ci.yml?query=branch%3Amain)
+[![Line coverage](.github/badges/lines.svg)](https://github.com/israellot/JsonSkim/actions/workflows/coverage.yml?query=branch%3Amain+event%3Apush)
+[![Branch coverage](.github/badges/branches.svg)](https://github.com/israellot/JsonSkim/actions/workflows/coverage.yml?query=branch%3Amain+event%3Apush)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 This is a library that does one thing and one thing only: it parses json into compile time known structures, fast. This is not a general purpose json library, nor it wants to be. 
 
 JsonSkim reads **just the JSON fields your application uses** into a class, struct, or record. For example, a catalog import can read the SKU and sale price of every product while skipping descriptions, images, and reviews. Define the result type and call the generated parser. It validates the entire document without building a JSON DOM.

@@ -1,0 +1,73 @@
+name: Coverage
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Install coverage tools
+        run: |
+          dotnet tool install coverlet.console --version 6.0.4 --tool-path "$RUNNER_TEMP/tools"
+          dotnet tool install dotnet-reportgenerator-globaltool --version 5.6.0 --tool-path "$RUNNER_TEMP/tools"
+      - name: Measure the runtime and source generator
+        run: |
+          dotnet build tests/JsonSkim.Tests -c Release
+          "$RUNNER_TEMP/tools/coverlet" tests/JsonSkim.Tests/bin/Release/net10.0/JsonSkim.Tests.dll \
+            --target dotnet --targetargs 'test tests/JsonSkim.Tests -c Release --no-build' \
+            --include '[JsonSkim]*' --include '[JsonSkim.Generator]*' \
+            --format cobertura --output artifacts/coverage/coverage.cobertura.xml
+      - name: Generate HTML report and README badges
+        run: |
+          "$RUNNER_TEMP/tools/reportgenerator" -reports:artifacts/coverage/coverage.cobertura.xml \
+            -targetdir:artifacts/coverage-report '-reporttypes:Html;Badges'
+          cd artifacts/coverage-report
+          sed 's/>coverage</>lines</g' badge_shieldsio_linecoverage_blue.svg > lines.svg
+          sed 's/>coverage</>branches</g' badge_shieldsio_branchcoverage_blue.svg > branches.svg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: artifacts/coverage-report/
+          if-no-files-found: error
+
+  update-badges:
+    needs: coverage
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: coverage-report
+          path: artifacts/coverage-report
+      - name: Update badges when coverage changes
+        run: |
+          cp artifacts/coverage-report/{lines,branches}.svg .github/badges/
+          git add .github/badges/{lines,branches}.svg
+          if git diff --cached --quiet; then exit 0; fi
+          git fetch origin main
+          if [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Refresh coverage badges'
+          git push origin HEAD:main
