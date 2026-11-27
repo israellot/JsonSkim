@@ -2,6 +2,7 @@
 
 Rule ID | Category | Severity | Notes
 --------|----------|----------|------
+JSONSKIM001 | JsonSkim | Error | Unsupported model type
 JSONSKIM002 | JsonSkim | Error | Invalid parser name
 JSONSKIM003 | JsonSkim | Error | Invalid parser namespace
 JSONSKIM004 | JsonSkim | Error | Parser name already in use
