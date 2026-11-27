@@ -52,6 +52,29 @@ public partial class GeneratorDiagnosticTests
     }
 
     [Fact]
+    public void ReadOnlyFrameworkTypesWithoutBoundMembersReportAtTheCall()
+    {
+        const string source = """
+            using System;
+            using System.Collections.Generic;
+            class Consumer
+            {
+                object Pair() => JsonSkimParser.Deserialize<KeyValuePair<string, int>>("{}");
+                Index Index() => JsonSkimParser.Deserialize<Index>("{}");
+            }
+            """;
+        var (_, errors) = Generate(source);
+        Assert.Equal(2, errors.Length);
+        Assert.All(errors, error =>
+        {
+            Assert.Equal("JSONSKIM001", error.Id);
+            Assert.Contains("no bindable JSON members", error.GetMessage());
+        });
+        Assert.Contains(errors, error => SourceAt(error.Location) == "KeyValuePair<string, int>");
+        Assert.Contains(errors, error => SourceAt(error.Location) == "Index");
+    }
+
+    [Fact]
     public void InvalidRegistrationsLeaveAnEmptyFacadeAndLocateEveryError()
     {
         const string source = """

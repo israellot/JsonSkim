@@ -158,10 +158,10 @@ public class GenericParserTests
     public void StreamConversionErrorsIncludeLeadingWhitespaceAndTheArrayEnvelope()
     {
         const string json = "[ \n  \"bad-date\"]";
-        var spanError = Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<DateOnly[]>(json));
+        var textError = Assert.Throws<JsonException>(() => JsonSkimParser.Deserialize<DateOnly[]>(json));
         var streamError = Assert.Throws<JsonException>(() => JsonSkimParser.EnumerateArray<DateOnly>(Input(json)).ToArray());
-        Assert.Contains("byte 5.", spanError.Message);
-        Assert.Equal(spanError.Message, streamError.Message);
+        Assert.Equal("Invalid DateOnly at character 5.", textError.Message);
+        Assert.Equal("Invalid DateOnly at byte 5.", streamError.Message);
     }
 
     private sealed class ShortStream(byte[] bytes, int chunk) : Stream

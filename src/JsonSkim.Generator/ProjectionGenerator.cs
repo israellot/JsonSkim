@@ -160,8 +160,9 @@ public sealed partial class ProjectionGenerator : IIncrementalGenerator
                 !compilation.IsSymbolAccessibleWithin(type, context))
                 throw new ContractException(owner, $"Projection type '{type}' must be closed and accessible to the context.");
             RejectContractAttributes(type);
+            string scalar = streaming ? "reader.ReadScalar()." : "reader.";
             if (type is INamedTypeSymbol { EnumUnderlyingType: { } underlying })
-                return $"({TypeName(type)}){ReadExpression(underlying, owner)}";
+                return $"({TypeName(type)}){scalar}ReadEnumNumber<{TypeName(type)}, {TypeName(underlying)}>()";
             if (type is INamedTypeSymbol nullable && nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
                 return $"(reader.TryReadNull() ? ({TypeName(type)})null : {ReadExpression(nullable.TypeArguments[0], owner)})";
             string? method = type.SpecialType switch
@@ -190,7 +191,6 @@ public sealed partial class ProjectionGenerator : IIncrementalGenerator
                 SpecialType.None when type.ToDisplayString() == "System.UInt128" => "ReadUInt128",
                 _ => null
             };
-            string scalar = streaming ? "reader.ReadScalar()." : "reader.";
             if (method != null) return scalar + method + "()";
             if (type.SpecialType == SpecialType.System_String)
                 return $"(reader.TryReadNull() ? null : {scalar}ReadString())";

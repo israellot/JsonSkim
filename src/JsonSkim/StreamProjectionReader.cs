@@ -30,6 +30,11 @@ public sealed class StreamProjectionReader
     [DoesNotReturn]
     private void Fail() => throw new JsonException($"Unexpected JSON at byte {bufferStart + offset}.");
 
+    /// <summary>Reports a missing required property at the end of the current object.</summary>
+    [DoesNotReturn]
+    public void ThrowMissingProperty(string name) =>
+        throw new JsonException($"Missing required property '{name}' at byte {bufferStart + offset}.");
+
     private int Peek()
     {
         if (offset < end) return buffer[offset];

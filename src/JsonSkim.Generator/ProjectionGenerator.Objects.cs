@@ -56,8 +56,8 @@ public sealed partial class ProjectionGenerator
             for (int i = 0; i < members.Count; i++)
             {
                 if (!members[i].Required) continue;
-                var message = SymbolDisplay.FormatLiteral($"Missing required property '{members[i].Name}'.", true);
-                Line($"if (!seen{i}) throw new global::System.Text.Json.JsonException({message});");
+                var name = SymbolDisplay.FormatLiteral(members[i].Name, true);
+                Line($"if (!seen{i}) reader.ThrowMissingProperty({name});");
             }
         }
 
@@ -69,59 +69,23 @@ public sealed partial class ProjectionGenerator
 
             bool hasSetters = members.Any(member => member.Parameter == null);
             if (hasSetters)
-            {
-                if (streaming) Line($"global::System.Collections.Generic.List<{PrivateName("ApplySetter")}<{TypeName(type)}>>? pending = null;");
-                else
-                {
-                    Line("var membersStart = reader;");
-                    Line("bool hasSetters = false;");
-                }
-            }
+                Line($"global::System.Collections.Generic.List<{PrivateName("ApplySetter")}<{TypeName(type)}>>? pending = null;");
 
             EmitCheckedMemberLoop(members, member =>
             {
                 if (member.Parameter is { } parameter)
                     Line($"arg{parameter.Ordinal} = {ReadExpression(member.Type, member.Symbol)};");
                 else
-                    EmitDeferredSetter(type, member);
+                {
+                    Line($"var value = {ReadExpression(member.Type, member.Symbol)};");
+                    Open($"(pending ??= new()).Add((ref {TypeName(type)} result) =>");
+                    EmitMemberWrite(type, member, "value");
+                    Close(");");
+                }
             });
             Line($"var result = {ConstructorCall(constructor)};");
-            if (hasSetters) EmitDeferredAssignments(type, members);
-        }
-
-        private void EmitDeferredSetter(INamedTypeSymbol type, Member member)
-        {
-            if (streaming)
-            {
-                Line($"var value = {ReadExpression(member.Type, member.Symbol)};");
-                Open($"(pending ??= new()).Add((ref {TypeName(type)} result) =>");
-                EmitMemberWrite(type, member, "value");
-                Close(");");
-            }
-            else
-            {
-                Line("hasSetters = true;");
-                Line("reader.SkipValue();");
-            }
-        }
-
-        private void EmitDeferredAssignments(INamedTypeSymbol type, List<Member> members)
-        {
-            if (streaming)
-            {
+            if (hasSetters)
                 Line("if (pending != null) foreach (var apply in pending) apply(ref result);");
-                return;
-            }
-
-            // Re-read span-backed setters in wire order, including duplicates.
-            Open("if (hasSetters)");
-            Line("reader = membersStart;");
-            EmitMemberLoop(members, (member, _) =>
-            {
-                if (member.Parameter == null) EmitMemberWrite(type, member);
-                else Line("reader.SkipValue();");
-            });
-            Close();
         }
 
         private static string ParameterDefault(IParameterSymbol parameter)

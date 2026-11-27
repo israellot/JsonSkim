@@ -25,7 +25,7 @@ public readonly ref struct ProjectionInput
         catch (EncoderFallbackException error)
         {
             Dispose();
-            throw new JsonException("Invalid UTF-16 input.", error);
+            throw new JsonException($"Invalid UTF-16 at character {error.Index}.", error);
         }
     }
 

@@ -122,6 +122,9 @@ public sealed partial class ProjectionGenerator
                 if (!m.Ignored && (m.Writable || m.Parameter != null) && !keys.Add(m.Name))
                     throw new ContractException(m.Symbol, $"Duplicate JSON property name '{m.Name}' in '{type}'.");
             }
+            if (keys.Count == 0 && members.FirstOrDefault(m => !m.Ignored) is { } unbound)
+                throw new ContractException(unbound.Symbol, $"'{type}' has no bindable JSON members. " +
+                    "Use a writable member or a matching constructor parameter, or mark intentionally omitted members with [JsonIgnore].");
             return members.Where(m => !m.Ignored && (m.Writable || m.Parameter != null)).ToList();
         }
 

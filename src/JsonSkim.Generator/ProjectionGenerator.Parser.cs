@@ -58,7 +58,7 @@ public sealed partial class ProjectionGenerator
 
         // Bind against the proposed facade. This also resolves aliases and using-static imports
         // and keeps unrelated methods named Deserialize<T> out of the generated contract.
-        string header = (ns.Length == 0 ? "" : $"namespace {ns};\n") + $"public static class {name}";
+        string header = (ns.Length == 0 ? "" : $"namespace {ns};\n") + $"internal static class {name}";
         string stub = header + " { " + string.Join(" ", ParserSignatures().Select(s => s + " => throw null!;")) + " }";
         var options = compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions;
         compilation = compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(stub, options));
@@ -185,10 +185,10 @@ public sealed partial class ProjectionGenerator
                 Line("global::System.ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDepth);");
                 Line("global::System.Span<byte> scratch = stackalloc byte[512];");
                 Line("using var encoded = new global::JsonSkim.ProjectionInput(json, scratch);");
-                Line($"return {PrivateName("Decode", i)}(encoded.Bytes, maxDepth);");
+                Line($"return {PrivateName("Decode", i)}(encoded.Bytes, maxDepth, useUtf16Offsets: true);");
                 Close();
-                Open($"private static {TypeName(root)} {PrivateName("Decode", i)}({Bytes} utf8, int maxDepth)");
-                Line($"var reader = new {ReaderType}(utf8, maxDepth);");
+                Open($"private static {TypeName(root)} {PrivateName("Decode", i)}({Bytes} utf8, int maxDepth, bool useUtf16Offsets = false)");
+                Line($"var reader = {ReaderType}.Create(utf8, maxDepth, useUtf16Offsets);");
                 Line($"var value = {ReadExpression(root, root)};");
                 Line("reader.Complete();");
                 Line("return value;");
