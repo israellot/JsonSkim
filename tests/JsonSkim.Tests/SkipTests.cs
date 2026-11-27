@@ -4,7 +4,7 @@ using Xunit;
 
 namespace JsonSkim.Tests;
 
-public class ProjectionSkipTests
+public class SkipTests
 {
     [Theory]
     [InlineData("-0.125e+3,[]", true)]
@@ -56,7 +56,7 @@ public class ProjectionSkipTests
     }
 
     [Fact]
-    public void CompactArrayDepthIncludesTheProjectedParent()
+    public void CompactArrayDepthIncludesTheSelectedParent()
     {
         byte[] input = """{"skip":[[[[[[123456789012345678901234567890]]]]]],"next":5}"""u8.ToArray();
         ReadSibling(input, maxDepth: 7);
