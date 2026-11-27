@@ -1,6 +1,6 @@
 # JsonSkim
 
-JsonSkim decodes selected UTF-8 JSON fields directly into .NET classes, structs, records, and collections. Start with the [JsonSkim example](JsonSkim/README.md) and the [public fixture and mixed-position RequestKey benchmarks](benchmarks/PublicFixtures/). The solution also contains the original IsraelLot.SimdJson prototype and its historical comparisons.
+JsonSkim projects selected fields into .NET classes, structs, records, and collections. Its generated generic parser accepts UTF-8 bytes, C# strings, and synchronous streams. Start with the [JsonSkim example](JsonSkim/README.md) and the [public fixture and mixed-position RequestKey benchmarks](benchmarks/PublicFixtures/). The solution also contains the original IsraelLot.SimdJson prototype and its historical comparisons.
 
 ## IsraelLot.SimdJson prototype
 

@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using JsonSkim;
 
 namespace PublicFixtureStudy;
 
@@ -20,11 +19,6 @@ public readonly record struct PluginVersion(
     [property: JsonPropertyName("requiredCore")] string? RequiredCore);
 
 public sealed record UpdateCatalog([property: JsonPropertyName("plugins")] Dictionary<string, PluginVersion>? Plugins);
-
-[JsonSkimSerializable(typeof(ProductKey))]
-[JsonSkimSerializable(typeof(EventKey[]))]
-[JsonSkimSerializable(typeof(UpdateCatalog))]
-internal static partial class SkimContext { }
 
 [JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(ProductKey))]

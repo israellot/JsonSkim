@@ -18,7 +18,7 @@ public sealed partial class ProjectionGenerator : IIncrementalGenerator
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        Register(context, Marker, "global::JsonSkim.ProjectionReader");
+        RegisterParser(context);
         Register(context, PrototypeMarker, "global::IsraelLot.SimdJson.ProjectionReader");
     }
 
@@ -50,10 +50,10 @@ public sealed partial class ProjectionGenerator : IIncrementalGenerator
 
     private sealed class ContractException(ISymbol symbol, string message) : Exception(message)
     {
-        public Location? Location { get; } = symbol.Locations.FirstOrDefault();
+        public Location? Location { get; } = symbol.Locations.FirstOrDefault(l => l.IsInSource);
     }
 
-    private sealed partial class Emitter(INamedTypeSymbol context, Compilation compilation, string marker, string readerType, CancellationToken cancellationToken)
+    private sealed partial class Emitter(INamedTypeSymbol context, Compilation compilation, string marker, string spanReaderType, CancellationToken cancellationToken)
     {
         private readonly StringBuilder code = new();
         private readonly List<ITypeSymbol> readers = new();
@@ -63,6 +63,8 @@ public sealed partial class ProjectionGenerator : IIncrementalGenerator
         private readonly Queue<int> pendingFirstReaders = new();
         private int emittingReader = -1;
         private int indent;
+        private bool streaming;
+        private string ReaderType => streaming ? "global::JsonSkim.StreamProjectionReader" : spanReaderType;
 
         public string Generate()
         {
@@ -89,6 +91,15 @@ public sealed partial class ProjectionGenerator : IIncrementalGenerator
                 if (attribute.NamedArguments.Any(a => a.Key == "GenerateFirstMatch" && a.Value.Value is true))
                     EmitEntry(root, true, methodNames);
             }
+            EmitReaders();
+            EmitAccessors();
+            Close();
+            if (!context.ContainingNamespace.IsGlobalNamespace) Close();
+            return code.ToString();
+        }
+
+        private void EmitReaders()
+        {
             // Readers discovered while emitting one model are emitted later. A recursive model
             // resolves to its already-registered method and uses the runtime's input depth limit.
             for (int i = 0; i < readers.Count; i++)
@@ -106,10 +117,6 @@ public sealed partial class ProjectionGenerator : IIncrementalGenerator
                 emittingReader = pendingFirstReaders.Dequeue();
                 EmitReader(readers[emittingReader], emittingReader, true);
             }
-            EmitAccessors();
-            Close();
-            if (!context.ContainingNamespace.IsGlobalNamespace) Close();
-            return code.ToString();
         }
 
         private static string RootName(ITypeSymbol type) => type switch
@@ -128,7 +135,7 @@ public sealed partial class ProjectionGenerator : IIncrementalGenerator
             string visibility = IsPublicType(root) ? "public" : "internal";
             string returnType = TypeName(root) + (root.IsReferenceType ? "?" : "");
             Open($"{visibility} static {returnType} {method}(global::System.ReadOnlySpan<byte> utf8, int maxDepth = 64)");
-            Line(first ? $"var reader = {readerType}.ForFirstMatch(utf8, maxDepth);" : $"var reader = new {readerType}(utf8, maxDepth);");
+            Line(first ? $"var reader = {ReaderType}.ForFirstMatch(utf8, maxDepth);" : $"var reader = new {ReaderType}(utf8, maxDepth);");
             Line($"{returnType} result = {ReadExpression(root, context, first ? "true" : null)};");
             Line(first ? "reader.CompleteFirstMatch();" : "reader.Complete();");
             Line("return result;");
@@ -139,7 +146,7 @@ public sealed partial class ProjectionGenerator : IIncrementalGenerator
         {
             string prefix = first ? "__SimdJsonFirst" : "__SimdJsonRead";
             string args = first ? ", bool canFinish" : "";
-            Open($"private static {TypeName(type)} {prefix}{id}(ref {readerType} reader{args})");
+            Open($"private static {TypeName(type)} {prefix}{id}(ref {ReaderType} reader{args})");
             if (type.IsReferenceType) Line("if (reader.TryReadNull()) return null;");
             if (type is IArrayTypeSymbol array) EmitCollection(array.ElementType, null, first);
             else if (CollectionBase(type) is { } collection)
@@ -228,7 +235,7 @@ public sealed partial class ProjectionGenerator : IIncrementalGenerator
                 {
                     var (property, name) = properties[i];
                     string key = SymbolDisplay.FormatLiteral(name, true) + "u8";
-                    Line($"{(i == 0 ? "if" : "else if")} (escaped ? {readerType}.NameEquals(name, {key}) : global::System.MemoryExtensions.SequenceEqual<byte>(name, {key}))");
+                    Line($"{(i == 0 ? "if" : "else if")} (escaped ? {spanReaderType}.NameEquals(name, {key}) : global::System.MemoryExtensions.SequenceEqual<byte>(name, {key}))");
                     EmitSetter(type, property, false);
                 }
                 Line("else reader.SkipValue();");
@@ -284,7 +291,7 @@ public sealed partial class ProjectionGenerator : IIncrementalGenerator
             Open("static int MatchName(global::System.ReadOnlySpan<byte> name, bool escaped)");
             Open("if (escaped)");
             foreach (var key in keys)
-                Line($"if ({readerType}.NameEquals(name, {key.Literal})) return {key.Id};");
+                Line($"if ({spanReaderType}.NameEquals(name, {key.Literal})) return {key.Id};");
             Line("return -1;");
             Close();
             Open("switch (name.Length)");
@@ -411,11 +418,12 @@ public sealed partial class ProjectionGenerator : IIncrementalGenerator
                 SpecialType.None when type.ToDisplayString() == "System.UInt128" => "ReadUInt128",
                 _ => null
             };
-            if (method != null) return "reader." + method + "()";
+            string scalar = streaming ? "reader.ReadScalar()." : "reader.";
+            if (method != null) return scalar + method + "()";
             if (type.SpecialType == SpecialType.System_String)
-                return "(reader.TryReadNull() ? null : reader.ReadString())";
+                return $"(reader.TryReadNull() ? null : {scalar}ReadString())";
             if (type is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Byte })
-                return "(reader.TryReadNull() ? null : reader.ReadByteArray())";
+                return $"(reader.TryReadNull() ? null : {scalar}ReadByteArray())";
             bool supportedCollection = CollectionBase(type) != null;
             if (type is not IArrayTypeSymbol { Rank: 1 } && !supportedCollection &&
                 (type is not INamedTypeSymbol poco || !IsObjectModel(poco) ||

@@ -1,25 +1,53 @@
 # JsonSkim
 
-JsonSkim decodes selected fields from one complete UTF-8 JSON value into a statically declared .NET 10 type. A source generator emits a typed decoder for each registered root. Unknown fields are validated and skipped without building a DOM.
+JsonSkim projects selected JSON fields into .NET 10 types. Call the generated parser with the type you want. The generator discovers concrete type arguments at compile time, including closed collections and types from referenced assemblies.
 
 ```csharp
-using JsonSkim;
 using System.Text.Json.Serialization;
 
-var json = """{"status":503,"body":{"samples":[1,2,3]},"ElapsedUs":8100}"""u8;
-RequestKey key = RequestContext.DeserializeRequestKey(json);
-RequestKey[]? keys = RequestContext.DeserializeRequestKeyArray("""[{"status":200}]"""u8);
-
-[JsonSkimSerializable(typeof(RequestKey))]
-[JsonSkimSerializable(typeof(RequestKey[]))]
-internal static partial class RequestContext { }
+namespace MyApp; // The project's RootNamespace.
 
 internal readonly record struct RequestKey(
     [property: JsonPropertyName("status")] int Status,
     long ElapsedUs);
+
+internal static class Requests
+{
+    public static RequestKey FromString(string json) =>
+        JsonSkimParser.Deserialize<RequestKey>(json);
+
+    public static IEnumerable<RequestKey> FromArray(Stream utf8) =>
+        JsonSkimParser.EnumerateArray<RequestKey>(utf8);
+}
 ```
 
-An unmanaged result can be assigned directly to a slot in a caller's `stackalloc RequestKey[32]` span. Strings and collections own their storage and survive input-buffer reuse. A JSON array decoded to `T[]` allocates a managed array.
+## Parser methods
+
+| Method | Input and result |
+| --- | --- |
+| `T? Deserialize<T>(ReadOnlySpan<byte> utf8, int maxDepth = 64)` | Decode one complete UTF-8 JSON value. |
+| `T? Deserialize<T>(ReadOnlySpan<char> json, int maxDepth = 64)` | Decode a C# string or slice. Strict UTF-16 transcoding uses temporary UTF-8 storage and rejects unpaired surrogates. |
+| `T? Deserialize<T>(Stream utf8, int maxDepth = 64)` | Decode one UTF-8 value, reading synchronously from the current position through EOF. |
+| `IEnumerable<T?> EnumerateArray<T>(Stream utf8, int maxDepth = 64)` | Read one top-level array incrementally and yield owned elements. The outer array counts toward the depth limit. |
+
+Streams can be non-seekable and remain open. The stream decoder validates and discards ignored subtrees as bytes arrive. Its scratch storage can grow with a selected scalar, such as a string. Enumerate a stream once. Finishing enumeration validates the closing bracket and trailing input. Breaking early leaves the remaining input unchecked, and buffered reads may have advanced the stream beyond the last yielded element.
+
+Use `Deserialize<RequestKey[]>(input)` to materialize an array, or `EnumerateArray<RequestKey>(stream)` to process each element as it arrives. An unmanaged element can be assigned directly into caller-owned stack storage. Strings and collections own their storage and survive input-buffer reuse.
+
+## Optional registration and parser naming
+
+The default parser lives in the consuming project's root namespace. A closed call such as `JsonSkimParser.Deserialize<RequestKey>(json)` discovers the root automatically. Nested member types are discovered recursively. For an open generic helper such as `Deserialize<T>(json)`, each concrete root must be discovered elsewhere in the project or registered explicitly. An unknown root throws `NotSupportedException` before consuming the stream.
+
+Annotate a model with `[JsonSkimSerializable]` to include it explicitly. Assembly attributes can register closed collections or external types and rename the generated parser.
+
+```csharp
+using JsonSkim;
+
+[assembly: JsonSkimParserName("AuditParser")]
+[assembly: JsonSkimSerializable(typeof(List<DateOnly>))]
+
+// Inside the project's root namespace, use AuditParser.Deserialize<T>(...).
+```
 
 ## Supported types
 
@@ -33,15 +61,13 @@ The following types work at the root, as projected members, and as collection el
 | Other values | Numeric enums using their underlying integer range, `Guid`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, and nullable forms of supported value types |
 | Binary | `byte[]` decoded from a Base64 JSON string |
 
-Each generated method is named `Deserialize` plus the CLR type name. For example, `int[]` generates `DeserializeInt32Array`, and `int?` generates `DeserializeNullableInt32`. Use separate contexts for roots with the same generated method name.
-
 ## Models and validation
 
-- Input is a BOM-free JSON value in a `ReadOnlySpan<byte>`. The decoder validates the entire document, including UTF-8 and escapes in ignored values. The default nesting limit is 64. Malformed input, a missing required property, or a value incompatible with the declared type throws `JsonException`.
+- Input is BOM-free JSON. The decoder validates the entire document, including UTF-8 and escapes in ignored values. The default nesting limit is 64. Malformed input, a missing required property, or a value incompatible with the declared type throws `JsonException`.
 - Member names are case-sensitive after unescaping. Use `[JsonPropertyName]` and `[JsonIgnore]` to control the mapping. Public setters and `init` accessors are supported. Use `[JsonInclude]` for fields or accessible non-public members.
 - A later duplicate supplies the final value. C# `required` and `[JsonRequired]` check presence, so an explicit `null` counts for a nullable member. A constructor marked `[SetsRequiredMembers]` satisfies C# required members. Explicit `[JsonRequired]` still checks the input.
 - JsonSkim prefers a public parameterless constructor, or the sole public constructor when parameterized. Use `[JsonConstructor]` to select an accessible constructor. Its parameters bind to CLR member names case-insensitively and must match their types. JSON names can differ. Absent arguments use their optional defaults or the type's default value.
-- An omitted writable or init-only member keeps the value set by its initializer or constructor. This can differ from .NET 10 source-generated System.Text.Json for omitted init-only members. For models combining constructor arguments with other setters, JsonSkim binds the arguments first and applies the setters in JSON order. When those setters are present, it traverses the object a second time.
+- An omitted writable or init-only member keeps the value set by its initializer or constructor. This can differ from .NET 10 source-generated System.Text.Json for omitted init-only members. For models combining constructor arguments with other setters, JsonSkim binds the arguments first and applies the setters in JSON order. The span decoder can revisit the object. The forward-only stream decoder defers those setters until the constructor has run.
 - String enum names, collection interfaces, custom converters, polymorphic type selection, and DOM targets are outside the v1 contract. Unsupported model shapes produce generator diagnostics.
 
 ## Dictionaries and named collections
@@ -49,9 +75,8 @@ Each generated method is named `Deserialize` plus the CLR type name. For example
 Use `Dictionary<string, T>` for an object whose names are data. Register the dictionary itself or declare it as a model property. Keys are owned strings, `{}` produces an empty dictionary, and `null` produces a null dictionary.
 
 ```csharp
-using JsonSkim;
-
-var counts = CountsContext.DeserializeStatusCounts("""{"ok":2,"OK":3}"""u8);
+// In the project's root namespace.
+var counts = JsonSkimParser.Deserialize<StatusCounts>("""{"ok":2,"OK":3}"""u8);
 Console.WriteLine(counts!["ok"]); // 3
 
 internal sealed class StatusCounts : Dictionary<string, int>
@@ -59,10 +84,14 @@ internal sealed class StatusCounts : Dictionary<string, int>
     public StatusCounts() : base(StringComparer.OrdinalIgnoreCase) { }
 }
 
-[JsonSkimSerializable(typeof(StatusCounts))]
-internal static partial class CountsContext { }
 ```
 
 A named collection is constructed as its declared type. Dictionary keys use its comparer, and each JSON member becomes an entry, including names matching extra CLR properties on the subclass. Lists preserve element order.
 
 The NuGet package includes the generator. For development via project references, reference `JsonSkim/JsonSkim.csproj` and reference `generator/IsraelLot.SimdJson.Generator.csproj` with `OutputItemType="Analyzer"` and `ReferenceOutputAssembly="false"`.
+
+## Generic dispatch verification
+
+The .NET 10.0.3 optimized JIT produced identical instruction sequences for the generic and direct calls across 128 roots (64 structs and 64 sealed classes) on native Apple ARM64 and the x64 runtime under Rosetta. The comparison covers all four entry points and uses closed type arguments at each call site. The check compares assembly, so it measures dispatch removal independently of stream I/O or transcoding time.
+
+Run `python3 tools/benchmarks/verify_generic_dispatch.py` from the repository. To inspect a second architecture, set `JSONSKIM_JIT_HOST` to that runtime's `dotnet` executable. The [verification script](../tools/benchmarks/verify_generic_dispatch.py) generates the consumer and direct controls, runs both, and compares the disassembly for each pair.

@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using JsonSkim;
 
 namespace RequestKeyStudy;
 
@@ -12,9 +11,6 @@ public struct RequestKey
     public int Status { get; set; }
     public long ElapsedUs { get; set; }
 }
-
-[JsonSkimSerializable(typeof(RequestKey))]
-internal static partial class SkimContext { }
 
 [JsonSerializable(typeof(RequestKey))]
 internal partial class FrameworkContext : JsonSerializerContext { }

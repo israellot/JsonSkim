@@ -53,7 +53,7 @@ public class BestBuyBenchmarks
     }
 
     private interface IDecoder { static abstract ProductKey Decode(ReadOnlySpan<byte> input); }
-    private struct Skim : IDecoder { public static ProductKey Decode(ReadOnlySpan<byte> input) => SkimContext.DeserializeProductKey(input); }
+    private struct Skim : IDecoder { public static ProductKey Decode(ReadOnlySpan<byte> input) => JsonSkimParser.Deserialize<ProductKey>(input); }
     private struct Framework : IDecoder { public static ProductKey Decode(ReadOnlySpan<byte> input) => JsonSerializer.Deserialize(input, FrameworkContext.Default.ProductKey); }
     private struct Manual : IDecoder { public static ProductKey Decode(ReadOnlySpan<byte> input) => ManualDecoder.Product(input); }
 
@@ -101,7 +101,7 @@ public class GitHubEventsBenchmarks
                 throw new InvalidDataException("GitHub event projection mismatch.");
     }
 
-    [Benchmark] public EventKey[]? JsonSkim() => SkimContext.DeserializeEventKeyArray(json);
+    [Benchmark] public EventKey[]? JsonSkim() => JsonSkimParser.Deserialize<EventKey[]>(json);
     [Benchmark(Baseline = true)] public EventKey[]? SystemTextJson() => JsonSerializer.Deserialize(json, FrameworkContext.Default.EventKeyArray);
     [Benchmark] public EventKey[]? Utf8Reader() => ManualDecoder.Events(json);
 }
@@ -124,7 +124,7 @@ public class UpdateCenterBenchmarks
                 throw new InvalidDataException("Update-center plugin projection mismatch.");
     }
 
-    [Benchmark] public UpdateCatalog? JsonSkim() => SkimContext.DeserializeUpdateCatalog(json);
+    [Benchmark] public UpdateCatalog? JsonSkim() => JsonSkimParser.Deserialize<UpdateCatalog>(json);
     [Benchmark(Baseline = true)] public UpdateCatalog? SystemTextJson() => JsonSerializer.Deserialize(json, FrameworkContext.Default.UpdateCatalog);
     [Benchmark] public UpdateCatalog? Utf8Reader() => ManualDecoder.Catalog(json);
 }

@@ -1,0 +1,36 @@
+using System.Buffers;
+using System.ComponentModel;
+using System.Text;
+using System.Text.Json;
+
+namespace JsonSkim;
+
+/// <summary>Temporary UTF-8 storage for a generated UTF-16 entry point.</summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public readonly ref struct ProjectionInput
+{
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+    private readonly byte[]? rented;
+    public ReadOnlySpan<byte> Bytes { get; }
+
+    public ProjectionInput(ReadOnlySpan<char> json, Span<byte> scratch)
+    {
+        try
+        {
+            int size = StrictUtf8.GetByteCount(json);
+            var storage = size <= scratch.Length ? scratch : (rented = ArrayPool<byte>.Shared.Rent(size));
+            int length = StrictUtf8.GetBytes(json, storage);
+            Bytes = storage[..length];
+        }
+        catch (EncoderFallbackException error)
+        {
+            Dispose();
+            throw new JsonException("Invalid UTF-16 input.", error);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (rented != null) ArrayPool<byte>.Shared.Return(rented);
+    }
+}

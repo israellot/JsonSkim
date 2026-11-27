@@ -241,7 +241,7 @@ public ref partial struct ProjectionReader
         return key;
     }
 
-    private static bool TryReadEscape(ReadOnlySpan<byte> bytes, ref int index, out Rune rune)
+    internal static bool TryReadEscape(ReadOnlySpan<byte> bytes, ref int index, out Rune rune)
     {
         rune = default;
         if ((uint)index >= (uint)bytes.Length) return false;

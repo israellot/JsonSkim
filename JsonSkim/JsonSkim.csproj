@@ -4,7 +4,7 @@
     <IsAotCompatible>true</IsAotCompatible>
     <Version>1.0.0</Version>
     <Authors>IsraelLot</Authors>
-    <Description>Decode selected UTF-8 JSON fields directly into .NET classes and structs.</Description>
+    <Description>Project selected JSON fields from UTF-8 bytes, strings, and synchronous streams into .NET types.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <DefineConstants>$(DefineConstants);JSONSKIM</DefineConstants>

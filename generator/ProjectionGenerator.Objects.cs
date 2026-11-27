@@ -139,7 +139,9 @@ public sealed partial class ProjectionGenerator
 
             Line("reader.BeginObject();");
             if (!delayed) Line($"var result = {create};");
-            if (replay)
+            if (replay && streaming)
+                Line($"global::System.Collections.Generic.List<ApplySetter<{TypeName(type)}>>? pending = null;");
+            else if (replay)
             {
                 Line("var membersStart = reader;");
                 Line("bool hasSetters = false;");
@@ -151,6 +153,14 @@ public sealed partial class ProjectionGenerator
             {
                 if (m.Required) Line($"seen{i} = true;");
                 if (m.Parameter != null) Line($"arg{m.Parameter.Ordinal} = {ReadExpression(m.Type, m.Symbol)};");
+                else if (delayed && streaming)
+                {
+                    Line($"var value = {ReadExpression(m.Type, m.Symbol)};");
+                    Line($"(pending ??= new()).Add((ref {TypeName(type)} result) =>");
+                    Line("{");
+                    EmitMemberWrite(type, m, "value");
+                    Line("});");
+                }
                 else if (delayed)
                 {
                     Line("hasSetters = true;");
@@ -163,7 +173,9 @@ public sealed partial class ProjectionGenerator
                 if (members[i].Required)
                     Line($"if (!seen{i}) throw new global::System.Text.Json.JsonException({SymbolDisplay.FormatLiteral($"Missing required property '{members[i].Name}'.", true)});");
             if (delayed) Line($"var result = {create};");
-            if (replay)
+            if (replay && streaming)
+                Line("if (pending != null) foreach (var apply in pending) apply(ref result);");
+            else if (replay)
             {
                 // Constructor-bound values are now available. Apply remaining setters in input order,
                 // including duplicate names, without allocating a list of boxed pending values.
@@ -207,15 +219,18 @@ public sealed partial class ProjectionGenerator
         {
             Open("if (reader.HasMembers((byte)'}'))");
             Open("do");
-            Line("var name = reader.ReadPropertyName(out bool escaped);");
+            Line(streaming
+                ? $"var name = reader.ReadPropertyName({members.Select(m => m.Name.Length * 6).DefaultIfEmpty().Max()}, out bool escaped);"
+                : "var name = reader.ReadPropertyName(out bool escaped);");
             if (members.Count >= IndexedDispatchThreshold)
             {
                 Open("switch (MatchName(name, escaped))");
                 for (int i = 0; i < members.Count; i++)
                 {
-                    Line($"case {i}:");
+                    Open($"case {i}:");
                     emit(members[i], i);
                     Line("break;");
+                    Close();
                 }
                 Line("default: reader.SkipValue(); break;");
                 Close();
@@ -225,7 +240,7 @@ public sealed partial class ProjectionGenerator
                 for (int i = 0; i < members.Count; i++)
                 {
                     string key = SymbolDisplay.FormatLiteral(members[i].Name, true) + "u8";
-                    Open($"{(i == 0 ? "if" : "else if")} (escaped ? {readerType}.NameEquals(name, {key}) : global::System.MemoryExtensions.SequenceEqual<byte>(name, {key}))");
+                    Open($"{(i == 0 ? "if" : "else if")} (escaped ? {spanReaderType}.NameEquals(name, {key}) : global::System.MemoryExtensions.SequenceEqual<byte>(name, {key}))");
                     emit(members[i], i);
                     Close();
                 }
@@ -236,9 +251,9 @@ public sealed partial class ProjectionGenerator
             Close();
         }
 
-        private void EmitMemberWrite(INamedTypeSymbol type, Member m)
+        private void EmitMemberWrite(INamedTypeSymbol type, Member m, string? value = null)
         {
-            string value = ReadExpression(m.Type, m.Symbol);
+            value ??= ReadExpression(m.Type, m.Symbol);
             if (m.Symbol is IPropertySymbol { SetMethod: { IsInitOnly: true } setter })
             {
                 Line($"{Accessor(setter)}({(type.IsValueType ? "ref " : "")}result, {value});");
