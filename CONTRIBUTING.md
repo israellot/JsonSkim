@@ -1,6 +1,6 @@
 # Contributing to JsonSkim
 
-JsonSkim uses a C# source generator to read selected JSON fields into .NET types. The [API guide](JsonSkim/README.md) documents the behavior callers rely on, including duplicate keys, constructor binding, and stream ownership.
+JsonSkim uses a C# source generator to read selected JSON fields into .NET types. The [API guide](src/JsonSkim/README.md) documents the behavior callers rely on, including duplicate keys, constructor binding, and stream ownership.
 
 ## Build and test
 

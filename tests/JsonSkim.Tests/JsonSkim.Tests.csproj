@@ -7,7 +7,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" PrivateAssets="all" />
-    <ProjectReference Include="../../JsonSkim/JsonSkim.csproj" />
-    <ProjectReference Include="../../generator/JsonSkim.Generator.csproj" OutputItemType="Analyzer" />
+    <ProjectReference Include="../../src/JsonSkim/JsonSkim.csproj" />
+    <ProjectReference Include="../../src/JsonSkim.Generator/JsonSkim.Generator.csproj" OutputItemType="Analyzer" />
   </ItemGroup>
 </Project>

@@ -4,7 +4,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$root"
-dotnet pack JsonSkim/JsonSkim.csproj -c Release -o "$work/feed"
+dotnet pack src/JsonSkim/JsonSkim.csproj -c Release -o "$work/feed"
 cp samples/JsonSkimConsumer/{JsonSkimConsumer.csproj,Program.cs} global.json "$work/"
 cd "$work"
 export NUGET_PACKAGES="$work/packages"

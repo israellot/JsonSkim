@@ -25,8 +25,8 @@ with tempfile.TemporaryDirectory() as tmp:
     work = Path(tmp)
     shutil.copy(ROOT / "global.json", work)
     project = work / "Probe.csproj"
-    runtime = ROOT / "JsonSkim/JsonSkim.csproj"
-    generator = ROOT / "generator/JsonSkim.Generator.csproj"
+    runtime = ROOT / "src/JsonSkim/JsonSkim.csproj"
+    generator = ROOT / "src/JsonSkim.Generator/JsonSkim.Generator.csproj"
     analyzer = f'<ProjectReference Include="{generator}" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />'
     project.write_text(f"""<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
       <TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><Nullable>enable</Nullable>

@@ -19,7 +19,7 @@ With the .NET 10 SDK, run these commands in Bash from the repository root. The d
 ```sh
 demo=$(mktemp -d)
 cp global.json "$demo/"
-dotnet pack JsonSkim/JsonSkim.csproj -c Release -o "$demo/feed"
+dotnet pack src/JsonSkim/JsonSkim.csproj -c Release -o "$demo/feed"
 dotnet new console -n Catalog -o "$demo/Catalog" -f net10.0
 cd "$demo/Catalog"
 dotnet add package JsonSkim --version 1.0.0 --source "$demo/feed" --package-directory "$demo/packages"
@@ -91,6 +91,6 @@ Stream reads are synchronous and leave the stream open. Finishing enumeration va
 
 - Pass BOM-free UTF-8 bytes, a C# string, or a UTF-8 stream. `Deserialize<T>` validates ignored values too. Invalid JSON, an incompatible selected value, or a missing required property throws `JsonException`. The default nesting limit is 64.
 - Map nested models, arrays, lists, and string-keyed dictionaries. Records can bind through constructors. Names match case-sensitively, and the last duplicate wins. Use `[JsonPropertyName]` for wire names and `[JsonIgnore]` to omit a member.
-- Models that depend on custom converters, polymorphic type selection, string enum names, or collection interfaces fall outside the supported contract. The [API and model guide](JsonSkim/README.md) covers scalar types, constructor selection, required members, and registration for open generic callers.
+- Models that depend on custom converters, polymorphic type selection, string enum names, or collection interfaces fall outside the supported contract. The [API and model guide](src/JsonSkim/README.md) covers scalar types, constructor selection, required members, and registration for open generic callers.
 
 The [package consumer sample](samples/JsonSkimConsumer/Program.cs) exercises all four parser entry points. Report bugs or request features in [GitHub Issues](https://github.com/israellot/JsonSkim/issues). JsonSkim uses the [MIT license](LICENSE).

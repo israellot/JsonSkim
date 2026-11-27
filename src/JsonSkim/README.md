@@ -84,7 +84,7 @@ internal sealed class StatusCounts : Dictionary<string, int>
 
 A named collection is constructed as its declared type. Dictionary keys use its comparer, and each JSON member becomes an entry, including names matching extra CLR properties on the subclass. Lists preserve element order.
 
-The NuGet package includes the generator. For development via project references, reference `JsonSkim/JsonSkim.csproj` and reference `generator/JsonSkim.Generator.csproj` with `OutputItemType="Analyzer"` and `ReferenceOutputAssembly="false"`.
+The NuGet package includes the generator. For development via project references, reference `src/JsonSkim/JsonSkim.csproj` and reference `src/JsonSkim.Generator/JsonSkim.Generator.csproj` with `OutputItemType="Analyzer"` and `ReferenceOutputAssembly="false"`.
 
 ## Generic dispatch verification
 

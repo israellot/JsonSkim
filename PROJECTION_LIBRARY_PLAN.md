@@ -1,6 +1,6 @@
 # A decoding-only JSON library for .NET
 
-JsonSkim 1.0 implements the projection contract described in the [library guide](JsonSkim/README.md), including immutable models and collection roots. The milestones below record the original design and benchmark rationale.
+JsonSkim 1.0 implements the projection contract described in the [library guide](src/JsonSkim/README.md), including immutable models and collection roots. The milestones below record the original design and benchmark rationale.
 
 Build one operation for .NET applications that already have UTF-8 bytes and know the fields they need at compile time. The caller defines a small class or struct. A source-generated method reads one JSON object and returns that type. The application can discard the input, filter on the result, or sort compact keys alongside record identifiers.
 
