@@ -11,8 +11,10 @@ public readonly ref struct ProjectionInput
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private readonly byte[]? rented;
+    /// <summary>Gets the transcoded JSON bytes.</summary>
     public ReadOnlySpan<byte> Bytes { get; }
 
+    /// <summary>Encodes the input into the supplied scratch space or a rented array.</summary>
     public ProjectionInput(ReadOnlySpan<char> json, Span<byte> scratch)
     {
         try
@@ -29,6 +31,7 @@ public readonly ref struct ProjectionInput
         }
     }
 
+    /// <summary>Returns any rented backing array. The bytes can no longer be used after disposal.</summary>
     public void Dispose()
     {
         if (rented != null) ArrayPool<byte>.Shared.Return(rented);

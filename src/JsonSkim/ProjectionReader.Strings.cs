@@ -25,16 +25,16 @@ public ref partial struct ProjectionReader
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool TryGetStringStops(int start, out ulong stops)
     {
-        int lane = start - stringBlockEnd + 64;
-        if ((uint)lane < 64)
+        int lane = start - stringBlockEnd + Utf8Validator.BlockSize;
+        if ((uint)lane < Utf8Validator.BlockSize)
         {
             stops = stringStops >> lane;
             return true;
         }
-        if (Vector128.IsHardwareAccelerated && start <= input.Length - 64)
+        if (Vector128.IsHardwareAccelerated && start <= input.Length - Utf8Validator.BlockSize)
         {
             stops = stringStops = GetStringStops(start);
-            stringBlockEnd = start + 64;
+            stringBlockEnd = start + Utf8Validator.BlockSize;
             return true;
         }
         stops = 0;
@@ -88,7 +88,7 @@ public ref partial struct ProjectionReader
         var rawC = Vector128.LoadUnsafe(ref first, 32);
         var rawD = Vector128.LoadUnsafe(ref first, 48);
         if (AdvSimd.Arm64.IsSupported && AdvSimd.Arm64.MaxAcross((rawA | rawB) | (rawC | rawD)).ToScalar() >= 0x80
-            && !ProjectionUtf8.IsValidStringBlock(input, start, rawA, rawB, rawC, rawD))
+            && !Utf8Validator.IsValidStringBlock(input, start, rawA, rawB, rawC, rawD))
             Fail();
 
         var a = StringStops16(rawA);
