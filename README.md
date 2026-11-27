@@ -21,18 +21,15 @@ Replace `Program.cs` with the following code. The generator places `JsonSkimPars
 
 ```csharp
 using Catalog;
-using System.Text.Json.Serialization;
 
-var json = """{"sku":4512,"salePrice":12.99,"reviews":[{"stars":5}]}"""u8;
+var json = """{"Sku":4512,"SalePrice":12.99,"reviews":[{"stars":5}]}"""u8;
 var product = JsonSkimParser.Deserialize<Product>(json);
 Console.WriteLine(product.Sku); // 4512
 
-internal readonly record struct Product(
-    [property: JsonPropertyName("sku")] int Sku,
-    [property: JsonPropertyName("salePrice")] decimal SalePrice);
+internal readonly record struct Product(int Sku, decimal SalePrice);
 ```
 
-Run `dotnet run --no-restore` to print `4512`. The concrete type in `Deserialize<Product>` gives the generator everything it needs to discover the model.
+Run `dotnet run --no-restore` to print `4512`. The generator discovers `Product` from the call to `Deserialize<Product>`. Registration attributes are optional.
 
 ## Performance on public JSON
 
@@ -70,4 +67,4 @@ Stream reads are synchronous and leave the stream open. Finishing enumeration va
 - Map nested models, arrays, lists, and string-keyed dictionaries. Records can bind through constructors. Names match case-sensitively, and the last duplicate wins. Use `[JsonPropertyName]` for wire names and `[JsonIgnore]` to omit a member.
 - Models that depend on custom converters, polymorphic type selection, string enum names, or collection interfaces fall outside the supported contract. The [API and model guide](JsonSkim/README.md) covers scalar types, constructor selection, required members, and registration for open generic callers.
 
-The [package consumer sample](samples/JsonSkimConsumer/Program.cs) exercises all four parser entry points. The original [IsraelLot.SimdJson prototype](src/README.md) documents the separate DOM and first-match APIs. Report bugs or request features in [GitHub Issues](https://github.com/israellot/JsonSkim/issues). JsonSkim uses the [MIT license](LICENSE).
+The [package consumer sample](samples/JsonSkimConsumer/Program.cs) exercises all four parser entry points. Report bugs or request features in [GitHub Issues](https://github.com/israellot/JsonSkim/issues). JsonSkim uses the [MIT license](LICENSE).

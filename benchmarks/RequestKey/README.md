@@ -39,7 +39,7 @@ All decoders verify both fields of every record against the values used to gener
 
 JsonSkim uses its generated full-document decoder with validating skips and last-occurrence semantics. Source-generated System.Text.Json uses its generated `JsonTypeInfo<RequestKey>`. The hand-written reader performs escape-aware name comparisons, reads the two integers directly, skips unknown values with `Utf8JsonReader.Skip()`, and consumes the complete input. All methods use the same raw input buffers. [Decoder implementations](Decoders.cs)
 
-The stock .NET methods can skip Unicode validation inside unselected strings. Two additional timed controls wrap those same methods with raw UTF-8 validation and a check for possible escaped surrogate code units. The latter falls back to validating escaped string values and names when necessary. These controls measure the extra validation work separately from the stock API timings. The trusted-input boundary scanner and early-return prototype are outside this benchmark.
+The stock .NET methods can skip Unicode validation inside unselected strings. Two additional timed controls wrap those same methods with raw UTF-8 validation and a check for possible escaped surrogate code units. The latter falls back to validating escaped string values and names when necessary. These controls measure the extra validation work separately from the stock API timings.
 
 ## Reproduction
 

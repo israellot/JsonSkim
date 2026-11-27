@@ -7,12 +7,10 @@
     <Description>Project selected JSON fields from UTF-8 bytes, strings, and synchronous streams into .NET types.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <DefineConstants>$(DefineConstants);JSONSKIM</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../src/Projection*.cs" Link="%(Filename)%(Extension)" />
-    <ProjectReference Include="../generator/IsraelLot.SimdJson.Generator.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
-    <None Include="../generator/bin/$(Configuration)/netstandard2.0/IsraelLot.SimdJson.Generator.dll" Pack="true" PackagePath="analyzers/dotnet/cs/" Visible="false" />
+    <ProjectReference Include="../generator/JsonSkim.Generator.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="../generator/bin/$(Configuration)/netstandard2.0/JsonSkim.Generator.dll" Pack="true" PackagePath="analyzers/dotnet/cs/" Visible="false" />
     <None Include="../LICENSE;../THIRD-PARTY-NOTICES" Pack="true" PackagePath="/" />
     <None Update="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>

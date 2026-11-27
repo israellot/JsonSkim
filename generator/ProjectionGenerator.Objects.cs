@@ -2,7 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using System.Globalization;
 
-namespace IsraelLot.SimdJson.Generator;
+namespace JsonSkim.Generator;
 
 public sealed partial class ProjectionGenerator
 {
@@ -114,7 +114,7 @@ public sealed partial class ProjectionGenerator
             return members.Where(m => !m.Ignored && (m.Writable || m.Parameter != null)).ToList();
         }
 
-        private void EmitStrictObject(INamedTypeSymbol type)
+        private void EmitObject(INamedTypeSymbol type)
         {
             if (type.AllInterfaces.Any(i => i.ToDisplayString() is JsonNamespace + "IJsonOnDeserializing" or JsonNamespace + "IJsonOnDeserialized"))
                 throw new ContractException(type, $"'{type}' uses unsupported deserialization callbacks.");
@@ -240,7 +240,7 @@ public sealed partial class ProjectionGenerator
                 for (int i = 0; i < members.Count; i++)
                 {
                     string key = SymbolDisplay.FormatLiteral(members[i].Name, true) + "u8";
-                    Open($"{(i == 0 ? "if" : "else if")} (escaped ? {spanReaderType}.NameEquals(name, {key}) : global::System.MemoryExtensions.SequenceEqual<byte>(name, {key}))");
+                    Open($"{(i == 0 ? "if" : "else if")} (escaped ? {SpanReaderType}.NameEquals(name, {key}) : global::System.MemoryExtensions.SequenceEqual<byte>(name, {key}))");
                     emit(members[i], i);
                     Close();
                 }

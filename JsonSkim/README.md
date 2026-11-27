@@ -3,13 +3,9 @@
 JsonSkim projects selected JSON fields into .NET 10 types. Call the generated parser with the type you want. The generator discovers concrete type arguments at compile time, including closed collections and types from referenced assemblies.
 
 ```csharp
-using System.Text.Json.Serialization;
-
 namespace MyApp; // The project's RootNamespace.
 
-internal readonly record struct RequestKey(
-    [property: JsonPropertyName("status")] int Status,
-    long ElapsedUs);
+internal readonly record struct RequestKey(int Status, long ElapsedUs);
 
 internal static class Requests
 {
@@ -72,7 +68,7 @@ The following types work at the root, as projected members, and as collection el
 
 ## Dictionaries and named collections
 
-Use `Dictionary<string, T>` for an object whose names are data. Register the dictionary itself or declare it as a model property. Keys are owned strings, `{}` produces an empty dictionary, and `null` produces a null dictionary.
+Use `Dictionary<string, T>` for an object whose names are data. Pass the dictionary type to `Deserialize<T>` or declare it as a model property. Keys are owned strings, `{}` produces an empty dictionary, and `null` produces a null dictionary.
 
 ```csharp
 // In the project's root namespace.
@@ -88,7 +84,7 @@ internal sealed class StatusCounts : Dictionary<string, int>
 
 A named collection is constructed as its declared type. Dictionary keys use its comparer, and each JSON member becomes an entry, including names matching extra CLR properties on the subclass. Lists preserve element order.
 
-The NuGet package includes the generator. For development via project references, reference `JsonSkim/JsonSkim.csproj` and reference `generator/IsraelLot.SimdJson.Generator.csproj` with `OutputItemType="Analyzer"` and `ReferenceOutputAssembly="false"`.
+The NuGet package includes the generator. For development via project references, reference `JsonSkim/JsonSkim.csproj` and reference `generator/JsonSkim.Generator.csproj` with `OutputItemType="Analyzer"` and `ReferenceOutputAssembly="false"`.
 
 ## Generic dispatch verification
 

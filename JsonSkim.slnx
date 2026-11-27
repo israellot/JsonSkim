@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/PublicFixtures/PublicFixtures.csproj" />
+    <Project Path="benchmarks/RequestKey/RequestKey.csproj" />
+  </Folder>
+  <Folder Name="/generator/">
+    <Project Path="generator/JsonSkim.Generator.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="JsonSkim/JsonSkim.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/JsonSkim.Tests/JsonSkim.Tests.csproj" />
+  </Folder>
+</Solution>

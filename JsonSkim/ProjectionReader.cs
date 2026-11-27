@@ -1,0 +1,463 @@
+using System.Buffers;
+using System.Buffers.Binary;
+using System.Buffers.Text;
+using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+
+namespace JsonSkim;
+
+/// <summary>UTF-8 cursor used by generated POCO deserializers.</summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public ref partial struct ProjectionReader
+{
+    private readonly ReadOnlySpan<byte> input;
+    private readonly int maxDepth;
+    private int depth;
+    private int position;
+    private int stringBlockEnd;
+    private ulong stringStops;
+    private ValidatedRegions recentContainers;
+    private int nextRegion;
+
+    /// <summary>Starts reading one UTF-8 JSON value.</summary>
+    public ProjectionReader(ReadOnlySpan<byte> utf8, int maxDepth = 64)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDepth);
+        if (!ProjectionUtf8.IsValidTailOrFallback(utf8)) throw new JsonException("Invalid UTF-8 input.");
+        input = utf8;
+        this.maxDepth = maxDepth;
+        position = 0;
+        depth = 0;
+        SkipWhitespace();
+    }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private readonly void Fail() => throw new JsonException($"Unexpected JSON at byte {position}.");
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void SkipWhitespace()
+    {
+        int i = position;
+        if ((uint)i >= (uint)input.Length || input[i] > ' ') return;
+        while (i < input.Length)
+        {
+            byte c = input[i];
+            if (c == ' ')
+            {
+                if (i <= input.Length - 8)
+                {
+                    ulong difference = BinaryPrimitives.ReadUInt64LittleEndian(input[i..]) ^ 0x2020202020202020UL;
+                    i += BitOperations.TrailingZeroCount(difference) >> 3;
+                    continue;
+                }
+            }
+            else if (c is not ((byte)'\n' or (byte)'\t' or (byte)'\r')) break;
+            i++;
+        }
+        position = i;
+    }
+
+    private bool Consume(byte b)
+    {
+        if ((uint)position >= (uint)input.Length || input[position] != b) return false;
+        position++;
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void AfterName()
+    {
+        // Compact and space-separated members can advance straight to the value.
+        int i = position;
+        if (i < input.Length - 2 && input[i] == ':')
+        {
+            if (input[i + 1] == ' ' && input[i + 2] > ' ')
+            {
+                position = i + 2;
+                return;
+            }
+            if (input[i + 1] > ' ')
+            {
+                position = i + 1;
+                return;
+            }
+        }
+
+        SkipWhitespace();
+        if (!Consume((byte)':')) Fail();
+        SkipWhitespace();
+    }
+
+    /// <summary>Checks that the entire input contains exactly the value just read.</summary>
+    public void Complete()
+    {
+        SkipWhitespace();
+        if (position != input.Length || depth != 0) Fail();
+    }
+
+    /// <summary>Consumes a null value if present.</summary>
+    public bool TryReadNull()
+    {
+        if (!input[position..].StartsWith("null"u8)) return false;
+        position += 4;
+        return true;
+    }
+
+    private void BeginContainer(byte opening)
+    {
+        if (depth >= maxDepth || !Consume(opening)) Fail();
+        // Generated readers for recursive POCOs nest calls. A caller can raise the JSON
+        // depth limit above the default, so check the execution stack on that path.
+        if (depth >= 64 && !RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw new JsonException("Insufficient execution stack for the requested projection depth.");
+        depth++;
+    }
+
+    /// <summary>Enters the object at the cursor.</summary>
+    public void BeginObject() => BeginContainer((byte)'{');
+
+    /// <summary>Enters the array at the cursor.</summary>
+    public void BeginArray() => BeginContainer((byte)'[');
+
+    /// <summary>Positions the cursor at the first member, or consumes an empty container's closing delimiter.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool HasMembers(byte closing)
+    {
+        SkipWhitespace();
+        if (!Consume(closing)) return true;
+        depth--;
+        return false;
+    }
+
+    /// <summary>Consumes a comma before the next member or the closing delimiter after the last member.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool MoreMembers(byte closing)
+    {
+        SkipWhitespace();
+        if ((uint)position >= (uint)input.Length) Fail();
+        byte delimiter = input[position++];
+        if (delimiter == ',')
+        {
+            SkipWhitespace();
+            return true;
+        }
+        if (delimiter != closing) Fail();
+        depth--;
+        return false;
+    }
+
+    // A compact unescaped name, its colon and the value start often lie inside
+    // one classified string block. Consume the whole member prefix in that case.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool TryPlainName(out ReadOnlySpan<byte> name)
+    {
+        ref byte origin = ref MemoryMarshal.GetReference(input);
+        name = default;
+        if ((uint)position >= (uint)input.Length || Unsafe.Add(ref origin, position) != '"') return false;
+        int start = position + 1;
+        if (!TryGetPlainStringEnd(start, out int end) || end >= input.Length - 2 || Unsafe.Add(ref origin, end + 1) != ':')
+            return false;
+
+        int value = end + 2;
+        if (Unsafe.Add(ref origin, value) == ' ') value++;
+        if ((uint)value >= (uint)input.Length || Unsafe.Add(ref origin, value) <= ' ') return false;
+        // The closing quote is in the classified input block and the colon/value
+        // bounds above guarantee that the entire property name is inside the input.
+        name = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref origin, start), end - start);
+        position = value;
+        return true;
+    }
+
+    /// <summary>Reads an object property name and positions the cursor at its value.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlySpan<byte> ReadPropertyName(out bool escaped)
+    {
+        if (TryPlainName(out var name))
+        {
+            escaped = false;
+            return name;
+        }
+        name = ReadRawString(out escaped);
+        AfterName();
+        return name;
+    }
+
+    /// <summary>Returns an owned, unescaped dictionary key and positions the cursor at its value.</summary>
+    public string ReadDictionaryKey()
+    {
+        if (TryPlainName(out var name)) return Encoding.UTF8.GetString(name);
+        string key = ReadString();
+        AfterName();
+        return key;
+    }
+
+    internal static bool TryReadEscape(ReadOnlySpan<byte> bytes, ref int index, out Rune rune)
+    {
+        rune = default;
+        if ((uint)index >= (uint)bytes.Length) return false;
+        byte mark = bytes[index++];
+        if (mark == 'u')
+        {
+            if (!TryReadHex(bytes, ref index, out char first)) return false;
+            if (Rune.TryCreate(first, out rune)) return true;
+            if (!char.IsHighSurrogate(first) || !bytes[index..].StartsWith("\\u"u8)) return false;
+            index += 2;
+            return TryReadHex(bytes, ref index, out char second) && Rune.TryCreate(first, second, out rune);
+        }
+        int scalar = mark switch
+        {
+            (byte)'"' or (byte)'/' or (byte)'\\' => mark,
+            (byte)'b' => '\b',
+            (byte)'f' => '\f',
+            (byte)'n' => '\n',
+            (byte)'r' => '\r',
+            (byte)'t' => '\t',
+            _ => -1
+        };
+        return Rune.TryCreate(scalar, out rune);
+    }
+
+    private static bool TryReadHex(ReadOnlySpan<byte> bytes, ref int index, out char result)
+    {
+        result = default;
+        if (bytes.Length - index < 4) return false;
+        int value = 0;
+        for (int i = 0; i < 4; i++)
+        {
+            int c = bytes[index++];
+            int digit = c - '0';
+            if ((uint)digit > 9)
+            {
+                digit = (c | 32) - 'a';
+                if ((uint)digit > 5) return false;
+                digit += 10;
+            }
+            value = (value << 4) + digit;
+        }
+        result = (char)value;
+        return true;
+    }
+
+    /// <summary>Compares a validated property token against a decoded ordinal UTF-8 name.</summary>
+    public static bool NameEquals(ReadOnlySpan<byte> rawName, ReadOnlySpan<byte> expectedUtf8)
+    {
+        if (rawName.Length == expectedUtf8.Length)
+            return rawName.SequenceEqual(expectedUtf8) && !expectedUtf8.Contains((byte)'\\');
+        if (rawName.Length < expectedUtf8.Length) return false;
+        int slash = rawName.IndexOf((byte)'\\');
+        if (slash < 0) return false;
+
+        Span<byte> encoded = stackalloc byte[4];
+        while (slash >= 0)
+        {
+            if (!expectedUtf8.StartsWith(rawName[..slash])) return false;
+            expectedUtf8 = expectedUtf8[slash..];
+            int consumed = slash + 1;
+            if (!TryReadEscape(rawName, ref consumed, out var rune)) return false;
+            int length = rune.EncodeToUtf8(encoded);
+            if (!expectedUtf8.StartsWith(encoded[..length])) return false;
+            expectedUtf8 = expectedUtf8[length..];
+            rawName = rawName[consumed..];
+            slash = rawName.IndexOf((byte)'\\');
+        }
+        return expectedUtf8.SequenceEqual(rawName);
+    }
+
+    /// <summary>Materializes the current JSON string as a .NET string.</summary>
+    public string ReadString()
+    {
+        int start = position;
+        var raw = ReadRawString(out bool escaped);
+        if (!escaped) return Encoding.UTF8.GetString(raw);
+        var stringReader = new Utf8JsonReader(input[start..position]);
+        stringReader.Read();
+        return stringReader.GetString()!;
+    }
+
+    /// <summary>Reads a JSON boolean.</summary>
+    public bool ReadBoolean()
+    {
+        var bytes = input[position..];
+        if (bytes.StartsWith("true"u8)) { position += 4; return true; }
+        if (bytes.StartsWith("false"u8)) { position += 5; return false; }
+        Fail();
+        return false;
+    }
+
+    private ReadOnlySpan<byte> ReadNumberToken()
+    {
+        int start = position;
+        SkipNumberToken();
+        return input[start..position];
+    }
+
+    /// <summary>Reads the current JSON number as a int.</summary>
+    public int ReadInt32()
+    {
+        var token = ReadNumberToken();
+        if (!Utf8Parser.TryParse(token, out int value, out int consumed) || consumed != token.Length) Fail();
+        return value;
+    }
+
+    /// <summary>Reads the current JSON number as a long.</summary>
+    public long ReadInt64()
+    {
+        var token = ReadNumberToken();
+        if (!Utf8Parser.TryParse(token, out long value, out int consumed) || consumed != token.Length) Fail();
+        return value;
+    }
+
+    /// <summary>Reads the current JSON number as a uint.</summary>
+    public uint ReadUInt32()
+    {
+        var token = ReadNumberToken();
+        if (!Utf8Parser.TryParse(token, out uint value, out int consumed) || consumed != token.Length) Fail();
+        return value;
+    }
+
+    /// <summary>Reads the current JSON number as a ulong.</summary>
+    public ulong ReadUInt64()
+    {
+        var token = ReadNumberToken();
+        if (!Utf8Parser.TryParse(token, out ulong value, out int consumed) || consumed != token.Length) Fail();
+        return value;
+    }
+
+    /// <summary>Reads the current JSON number as a double.</summary>
+    public double ReadDouble()
+    {
+        var token = ReadNumberToken();
+        if (!Utf8Parser.TryParse(token, out double value, out int consumed) || consumed != token.Length) Fail();
+        return value;
+    }
+
+    /// <summary>Reads the current JSON number as a byte.</summary>
+    public byte ReadByte()
+    {
+        var token = ReadNumberToken();
+        if (!Utf8Parser.TryParse(token, out byte value, out int consumed) || consumed != token.Length) Fail();
+        return value;
+    }
+
+    /// <summary>Reads the current JSON number as a sbyte.</summary>
+    public sbyte ReadSByte()
+    {
+        var token = ReadNumberToken();
+        if (!Utf8Parser.TryParse(token, out sbyte value, out int consumed) || consumed != token.Length) Fail();
+        return value;
+    }
+
+    /// <summary>Reads the current JSON number as a short.</summary>
+    public short ReadInt16()
+    {
+        var token = ReadNumberToken();
+        if (!Utf8Parser.TryParse(token, out short value, out int consumed) || consumed != token.Length) Fail();
+        return value;
+    }
+
+    /// <summary>Reads the current JSON number as a ushort.</summary>
+    public ushort ReadUInt16()
+    {
+        var token = ReadNumberToken();
+        if (!Utf8Parser.TryParse(token, out ushort value, out int consumed) || consumed != token.Length) Fail();
+        return value;
+    }
+
+    /// <summary>Reads the current JSON number as a float.</summary>
+    public float ReadSingle()
+    {
+        var token = ReadNumberToken();
+        if (!Utf8Parser.TryParse(token, out float value, out int consumed) || consumed != token.Length) Fail();
+        return value;
+    }
+
+    /// <summary>Reads the current JSON number as a decimal.</summary>
+    public decimal ReadDecimal()
+    {
+        var token = ReadNumberToken();
+        if (!Utf8Parser.TryParse(token, out decimal value, out int consumed) || consumed != token.Length) Fail();
+        return value;
+    }
+
+    private Utf8JsonReader ReadQuotedScalar()
+    {
+        int start = position;
+        ReadRawString();
+        var reader = new Utf8JsonReader(input[start..position]);
+        reader.Read();
+        return reader;
+    }
+
+    // Use the framework's exact temporal and wide-number formats on the validated token.
+    private static readonly JsonSerializerOptions ScalarOptions = new();
+
+    private T ReadConvertedScalar<T>(JsonConverter<T> converter, bool quoted)
+    {
+        int start = position;
+        if (quoted) ReadRawString();
+        else ReadNumberToken();
+        var token = new Utf8JsonReader(input[start..position]);
+        token.Read();
+        try { return converter.Read(ref token, typeof(T), ScalarOptions)!; }
+        catch (Exception error) when (error is FormatException or InvalidOperationException)
+        {
+            throw new JsonException($"Invalid {typeof(T).Name} at byte {start}.", error);
+        }
+    }
+
+    /// <summary>Reads a single UTF-16 character from a JSON string.</summary>
+    public char ReadChar() => ReadConvertedScalar(JsonMetadataServices.CharConverter, true);
+    /// <summary>Reads a date without a time component.</summary>
+    public DateOnly ReadDateOnly() => ReadConvertedScalar(JsonMetadataServices.DateOnlyConverter, true);
+    /// <summary>Reads a time of day.</summary>
+    public TimeOnly ReadTimeOnly() => ReadConvertedScalar(JsonMetadataServices.TimeOnlyConverter, true);
+    /// <summary>Reads a duration.</summary>
+    public TimeSpan ReadTimeSpan() => ReadConvertedScalar(JsonMetadataServices.TimeSpanConverter, true);
+    /// <summary>Reads a half-precision number.</summary>
+    public Half ReadHalf() => ReadConvertedScalar(JsonMetadataServices.HalfConverter, false);
+    /// <summary>Reads a signed 128-bit integer.</summary>
+    public Int128 ReadInt128() => ReadConvertedScalar(JsonMetadataServices.Int128Converter, false);
+    /// <summary>Reads an unsigned 128-bit integer.</summary>
+    public UInt128 ReadUInt128() => ReadConvertedScalar(JsonMetadataServices.UInt128Converter, false);
+
+    /// <summary>Reads a JSON string using the System.Text.Json Guid format.</summary>
+    public Guid ReadGuid()
+    {
+        var reader = ReadQuotedScalar();
+        if (!reader.TryGetGuid(out var value)) Fail();
+        return value;
+    }
+
+    /// <summary>Reads a JSON string using the System.Text.Json DateTime format.</summary>
+    public DateTime ReadDateTime()
+    {
+        var reader = ReadQuotedScalar();
+        if (!reader.TryGetDateTime(out var value)) Fail();
+        return value;
+    }
+
+    /// <summary>Reads a JSON string using the System.Text.Json DateTimeOffset format.</summary>
+    public DateTimeOffset ReadDateTimeOffset()
+    {
+        var reader = ReadQuotedScalar();
+        if (!reader.TryGetDateTimeOffset(out var value)) Fail();
+        return value;
+    }
+
+    /// <summary>Reads a base64-encoded JSON string as a byte array.</summary>
+    public byte[] ReadByteArray()
+    {
+        var reader = ReadQuotedScalar();
+        if (!reader.TryGetBytesFromBase64(out var value)) Fail();
+        return value;
+    }
+}

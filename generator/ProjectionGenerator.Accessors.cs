@@ -1,6 +1,6 @@
 using Microsoft.CodeAnalysis;
 
-namespace IsraelLot.SimdJson.Generator;
+namespace JsonSkim.Generator;
 
 public sealed partial class ProjectionGenerator
 {

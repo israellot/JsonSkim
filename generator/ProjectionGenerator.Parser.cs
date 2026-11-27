@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
-namespace IsraelLot.SimdJson.Generator;
+namespace JsonSkim.Generator;
 
 public sealed partial class ProjectionGenerator
 {
@@ -16,7 +16,7 @@ public sealed partial class ProjectionGenerator
     private const string Items = "global::System.Collections.Generic.IEnumerable<T?>";
     private const string Inline = "[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]";
 
-    private static void RegisterParser(IncrementalGeneratorInitializationContext context)
+    public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var calls = context.SyntaxProvider.CreateSyntaxProvider(
             static (node, _) => node is GenericNameSyntax { Identifier.ValueText: "Deserialize" or "EnumerateArray", Arity: 1 },
@@ -93,7 +93,7 @@ public sealed partial class ProjectionGenerator
             }
         }
 
-        var emitter = new Emitter(parser, compilation, Marker, "global::JsonSkim.ProjectionReader", output.CancellationToken);
+        var emitter = new Emitter(parser, compilation, output.CancellationToken);
         output.AddSource(name + ".g.cs", SourceText.From(emitter.GenerateParser(header,
             roots.OrderBy(t => t.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), StringComparer.Ordinal).ToArray()), Encoding.UTF8));
 

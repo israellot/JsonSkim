@@ -8,6 +8,9 @@ dotnet pack JsonSkim/JsonSkim.csproj -c Release -o "$work/feed"
 cp samples/JsonSkimConsumer/{JsonSkimConsumer.csproj,Program.cs} global.json "$work/"
 cd "$work"
 export NUGET_PACKAGES="$work/packages"
+if command -v cygpath >/dev/null; then
+    export NUGET_PACKAGES="$(cygpath -w "$NUGET_PACKAGES")"
+fi
 dotnet restore --source "$work/feed" -p:NuGetAudit=false
 dotnet run --no-restore -c Release
 if [[ ${1:-} == --native-aot ]]; then
