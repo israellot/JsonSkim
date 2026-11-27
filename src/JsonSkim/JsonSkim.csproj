@@ -9,7 +9,7 @@
     <PackageProjectUrl>https://github.com/israellot/JsonSkim</PackageProjectUrl>
     <RepositoryUrl>https://github.com/israellot/JsonSkim</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <PackageIcon>icon.png</PackageIcon>
+    <PackageIcon>jsonskim-logo.png</PackageIcon>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
@@ -17,7 +17,7 @@
     <ProjectReference Include="../JsonSkim.Generator/JsonSkim.Generator.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <None Include="../JsonSkim.Generator/bin/$(Configuration)/netstandard2.0/JsonSkim.Generator.dll" Pack="true" PackagePath="analyzers/dotnet/cs/" Visible="false" />
     <None Include="../../LICENSE;../../THIRD-PARTY-NOTICES" Pack="true" PackagePath="/" />
-    <None Update="icon.png" Pack="true" PackagePath="/" />
+    <None Update="jsonskim-logo.png" Pack="true" PackagePath="/" />
     <None Update="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>
