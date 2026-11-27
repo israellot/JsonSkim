@@ -4,10 +4,10 @@ The probe uses 128 roots that share one nested model. A cold run binds 129 disti
 
 | Edit | Reader binds before → after | Emissions before → after | Median time before → after | Allocated before → after |
 | --- | ---: | ---: | ---: | ---: |
-| Unrelated method body, registered roots | 6,192 → 0 | 0 → 0 | 7.57 → 0.93 ms | 3.59 → 0.55 MiB |
-| Unrelated method body, concrete calls | 6,192 → 0 | 0 → 0 | 11.23 → 0.20 ms | 4.36 → 0.24 MiB |
-| Rename a constructor-bound property on one root | 6,192 → 48 | 48 → 48 | 8.28 → 6.13 ms | 6.93 → 5.97 MiB |
-| Rename a property on the shared nested model | 6,192 → 48 | 48 → 48 | 8.43 → 6.23 ms | 6.93 → 5.98 MiB |
+| Unrelated method body, registered roots | 6,192 → 0 | 0 → 0 | 6.97 → 0.90 ms | 3.59 → 0.55 MiB |
+| Unrelated method body, concrete calls | 6,192 → 0 | 0 → 0 | 10.36 → 0.22 ms | 4.36 → 0.26 MiB |
+| Rename a constructor-bound property on one root | 6,192 → 48 | 48 → 48 | 7.94 → 6.52 ms | 6.93 → 5.97 MiB |
+| Rename a property on the shared nested model | 6,192 → 48 | 48 → 48 | 7.91 → 6.45 ms | 6.93 → 5.98 MiB |
 
 Counts are totals across three processes and 16 measured edits per workload per process. Each timing and allocation figure is the median of the three process medians. With the shared-model edit, each parent still reads the same child type, so the generator rebinds just the child's contract and links it into the new parser.
 
@@ -23,6 +23,8 @@ for run in 1 2 3; do
   DOTNET_TieredCompilation=0 dotnet tools/benchmarks/GeneratorEdits/bin/Release/net10.0/GeneratorEdits.dll
 done
 ```
+
+A separate first-run check used the registered-root workload without warmups. Median elapsed time across three fresh processes was 843 ms before and 886 ms after. Current-thread allocation rose from 13.53 to 14.69 MiB. This includes first-use Roslyn/JIT work and construction of the dependency index. Timings compare working-tree snapshots; concurrent discovery and diagnostics changes are also present in the final checkout. In a separate matched-source control that excluded those changes, the same three registered-root workloads also performed zero, one, and one reader binds per edit respectively.
 
 ## Invalidation
 

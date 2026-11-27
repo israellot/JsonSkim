@@ -4,7 +4,23 @@ using BenchmarkDotNet.Running;
 using RequestKeyStudy;
 
 if (args is ["--verify"])
-    new RequestKeyBenchmarks().Setup();
+{
+    foreach (var workload in Enum.GetValues<RequestKeyBenchmarks.Workload>())
+        new RequestKeyBenchmarks { Task = workload }.Setup();
+    foreach (int size in StreamArrayBenchmarks.ReadSizes)
+    {
+        var stream = new StreamArrayBenchmarks { ReadSize = size };
+        try
+        {
+            await stream.Setup();
+            if (stream.EnumerateArray() != await stream.SystemTextJson())
+                throw new InvalidOperationException("Stream benchmark checksums disagree.");
+        }
+        finally { stream.Cleanup(); }
+    }
+}
+else if (args is ["--stream", .. var options])
+    BenchmarkSwitcher.FromTypes([typeof(StreamArrayBenchmarks)]).Run(options);
 else
     BenchmarkSwitcher.FromTypes([typeof(RequestKeyBenchmarks)]).Run(args);
 

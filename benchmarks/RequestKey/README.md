@@ -51,3 +51,19 @@ dotnet run -c Release --no-build --project benchmarks/RequestKey -- \
   --filter '*' --invocationCount 1024 --launchCount 3 --warmupCount 12 --iterationCount 8 \
   --envVars DOTNET_TieredCompilation:1 DOTNET_TieredPGO:1 --exporters json --artifacts artifacts/requestkey/local
 ```
+
+## Streaming an array
+
+The stream benchmark reads all 1,024 records as one UTF-8 JSON array. It compares reads capped at 64 and 8,192 bytes. Setup checks every result against the seeded corpus. Both timed operations rewind the same in-memory input, enumerate every element, and consume both fields in the same checksum. JsonSkim uses synchronous enumeration. The framework baseline uses source-generated System.Text.Json metadata and `DeserializeAsyncEnumerable`, its incremental array API. Its in-memory reads complete synchronously. Both sync and async reads obey the cap. BenchmarkDotNet reports elapsed time and managed bytes per complete array.
+
+```sh
+dotnet run -c Release --project benchmarks/RequestKey -- --stream --filter '*' \
+  --launchCount 3 --warmupCount 3 --iterationCount 5
+```
+
+On an Apple M3 Max with .NET 10.0.15 and SDK 10.0.404, BenchmarkDotNet 0.15.8 measured the following means over three launches. Allocations cover the complete array. [BenchmarkDotNet export](stream-arm64.csv)
+
+| Maximum bytes per read | JsonSkim mean | System.Text.Json mean | JsonSkim allocated | System.Text.Json allocated |
+| ---: | ---: | ---: | ---: | ---: |
+| 64 | 1.532 ms | 4.758 ms | 8.46 KiB | 33.55 KiB |
+| 8,192 | 1.272 ms | 3.195 ms | 8.46 KiB | 33.27 KiB |

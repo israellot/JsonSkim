@@ -18,7 +18,7 @@ The archived x64 runs predate this repository. The Xeon JIT run used revision `7
 
 ## Results
 
-The table below uses tiered JIT. The [Native AOT comparison](NativeAOT.md) measures the same decoders and fixtures with the same invocation, warmup and launch counts.
+The table below uses tiered JIT. The [Native AOT comparison](NativeAOT.md) measures the same decoders and fixtures with the same invocation, warmup and launch counts. The [NuGet library-profile study](LibraryPgo/README.md) compares Native AOT publishes of the same package with a bundled MIBC enabled and disabled.
 
 Median microseconds per complete document or batch on Apple M3 Max (native ARM64) and Intel Xeon 6975P-C (native x64). Both hosts used .NET 10.0.3, SDK 10.0.103, and BenchmarkDotNet 0.15.8. STJ uses source-generated metadata. The CSV includes all 44 measurements, the extra RequestKey Unicode controls, managed allocations, standard deviations, and the raw median from each launch. [Measurements](results.csv) · [Native x64 run and artifacts](https://github.com/israellot/simdjson-csharp-benchmarks/actions/runs/46009097264)
 
@@ -51,7 +51,7 @@ From the solution root, run the following on a native ARM64 or x64 host with the
 bash tools/benchmarks/run_public_fixtures.sh artifacts/public-fixtures/my-run
 ```
 
-For Native AOT, pass `nativeaot` as the second argument. The runner uses BenchmarkDotNet's Native AOT toolchain with ILCompiler 10.0.3 and checks the runtime and architecture reported by every measured worker. The default mode uses tiered JIT.
+For Native AOT, pass `nativeaot` as the second argument. The runner uses BenchmarkDotNet's Native AOT toolchain with the ILCompiler version bundled with the SDK in `global.json` and checks the runtime and architecture reported by every measured worker. The default mode uses tiered JIT. The published measurements above used SDK 10.0.103 and ILCompiler 10.0.3. Use the linked measurement revisions to reproduce that toolchain.
 
 ```sh
 bash tools/benchmarks/run_public_fixtures.sh artifacts/public-fixtures/my-aot-run nativeaot

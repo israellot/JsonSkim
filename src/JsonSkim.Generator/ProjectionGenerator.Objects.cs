@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using System.Globalization;
 
 namespace JsonSkim.Generator;
@@ -49,13 +50,34 @@ public sealed partial class ProjectionGenerator
         {
             var type = constructor.ContainingType;
             var args = string.Join(", ", constructor.Parameters.Select(p => $"arg{p.Ordinal}"));
-            if (!HasRequiredMembers(type) || SetsRequiredMembers(constructor))
+            if ((!HasRequiredMembers(type) || SetsRequiredMembers(constructor)) && CallsSelectedConstructor(constructor))
                 return new CodeReference($"new {TypeName(type)}({args})");
 
-            // Presence is validated while reading. An object initializer would invoke
-            // setters for absent members and overwrite their constructor defaults.
-            return constructor.IsImplicitlyDeclared && type.IsValueType
+            // Bind the original constructor signature directly. This also avoids an
+            // object initializer overwriting absent required members' constructor defaults.
+            return constructor.IsImplicitlyDeclared && type.IsValueType && constructor.Parameters.IsEmpty
                 ? new CodeReference($"default({TypeName(type)})") : Accessor(constructor, $"({args})");
+        }
+
+        private bool CallsSelectedConstructor(IMethodSymbol selected)
+        {
+            var constructors = selected.ContainingType.InstanceConstructors;
+            if (constructors.Length == 1 || !constructors.Any(other =>
+                !SymbolEqualityComparer.Default.Equals(selected, other) &&
+                (other.Parameters.Length == selected.Parameters.Length || other.Parameters.Any(p => p.IsOptional || p.IsParams)) &&
+                compilation.IsSymbolAccessibleWithin(other, context)))
+                return true;
+
+            // Closing Model<T> can make (T) and (int) equally applicable. Ask Roslyn
+            // which constructor the emitted call would use, including overload priorities.
+            var parser = (ClassDeclarationSyntax)context.DeclaringSyntaxReferences[0].GetSyntax(cancellationToken);
+            var semantics = compilation.GetSemanticModel(parser.SyntaxTree);
+            // An array element has the type and variable classification of the generated
+            // argument local, without introducing constant-expression conversions.
+            var args = string.Join(", ", selected.Parameters.Select(p => $"default({TypeName(p.Type)}[])[0]"));
+            var call = SyntaxFactory.ParseExpression($"new {TypeName(selected.ContainingType)}({args})");
+            var bound = semantics.GetSpeculativeSymbolInfo(parser.OpenBraceToken.Span.End, call, SpeculativeBindingOption.BindAsExpression);
+            return SymbolEqualityComparer.Default.Equals(bound.Symbol, selected);
         }
 
         private static string ParameterDefault(IParameterSymbol parameter)

@@ -26,3 +26,4 @@ JSONSKIM022 | JsonSkim | Error | Expanding generic recursion
 JSONSKIM023 | JsonSkim | Error | Ambiguous generic parameter
 JSONSKIM024 | JsonSkim | Error | Unsupported parameter default
 JSONSKIM025 | JsonSkim | Error | Parser declaration failed
+JSONSKIM026 | JsonSkim | Error | Unpaired UTF-16 surrogate in JSON property name
