@@ -11,6 +11,8 @@ public sealed partial class JsonSkimGenerator : IIncrementalGenerator
     private readonly Action<ITypeSymbol>? contractBound;
     /// <summary>Creates the JsonSkim source generator.</summary>
     public JsonSkimGenerator() { }
+
+    // Tests and the edit benchmark use this to count the readers a run binds instead of reusing.
     internal JsonSkimGenerator(Action<ITypeSymbol> contractBound) => this.contractBound = contractBound;
 
     private const string Marker = "JsonSkim.JsonSkimSerializableAttribute";
@@ -24,8 +26,6 @@ public sealed partial class JsonSkimGenerator : IIncrementalGenerator
         private readonly Dictionary<ITypeSymbol, int> readerIds = new(SymbolEqualityComparer.Default);
         private readonly List<(int Parent, ISymbol Via)> origins = new();
         private int emittingReader = -1;
-        private List<ChildSlot>? recording;
-        private Dependencies? dependencies;
 
         private int invalidNameCount;
 
@@ -41,33 +41,6 @@ public sealed partial class JsonSkimGenerator : IIncrementalGenerator
                 contracts.Add(GetReader(readers[i]));
             }
             return invalidNameCount == 0 ? new ParserPlan(context.Name, header, roots, new(contracts)) : null;
-        }
-
-        private Reader GetReader(ITypeSymbol type)
-        {
-            string name = TypeName(type);
-            if (run.TryGet(name, out var cached))
-            {
-                foreach (var child in cached.Children)
-                {
-                    var (target, owner) = child.Resolve(type, framework);
-                    RegisterReader(target, owner);
-                }
-                return cached.Reader;
-            }
-
-            recording = new List<ChildSlot>();
-            dependencies = new Dependencies();
-            run.Surface.IncludeGlobalImports(dependencies);
-            dependencies.Observe(type, members: true, run.Surface);
-            run.ContractBound?.Invoke(type);
-            int errorsBefore = invalidNameCount;
-            var reader = BindReader(type);
-            if (invalidNameCount == errorsBefore)
-                run.Save(name, new CachedReader(reader, recording.ToArray(), dependencies));
-            recording = null;
-            dependencies = null;
-            return reader;
         }
 
         private Reader BindReader(ITypeSymbol type)
@@ -167,43 +140,6 @@ public sealed partial class JsonSkimGenerator : IIncrementalGenerator
                 readers.Add(type);
                 origins.Add((parent, owner));
             }
-        }
-
-        // A cached edge stores how to obtain the child from the current parent.
-        // This keeps symbols and syntax locations out of reusable reader plans.
-        internal readonly record struct ChildSlot(int BaseDepth, string? Member)
-        {
-            public static ChildSlot From(ITypeSymbol parent, ISymbol owner)
-            {
-                if (owner is not (IPropertySymbol or IFieldSymbol)) return default;
-                var declaring = (INamedTypeSymbol)parent;
-                int depth = 0;
-                while (!SymbolEqualityComparer.Default.Equals(declaring, owner.ContainingType))
-                {
-                    declaring = declaring.BaseType!;
-                    depth++;
-                }
-                return new ChildSlot(depth, owner.Name);
-            }
-
-            public (ITypeSymbol Type, ISymbol Owner) Resolve(ITypeSymbol parent, FrameworkTypes framework)
-            {
-                if (Member == null)
-                {
-                    if (parent is IArrayTypeSymbol array) return (Unwrap(array.ElementType), array.ElementType);
-                    var collection = framework.CollectionBase(parent)!;
-                    var element = collection.TypeArguments.Last();
-                    return (Unwrap(element), collection.Arity == 1 ? element : collection);
-                }
-                var declaring = (INamedTypeSymbol)parent;
-                for (int i = 0; i < BaseDepth; i++) declaring = declaring.BaseType!;
-                var member = declaring.GetMembers(Member).First(m => m is IFieldSymbol or IPropertySymbol { IsIndexer: false });
-                return (Unwrap(member is IFieldSymbol f ? f.Type : ((IPropertySymbol)member).Type), member);
-            }
-
-            private static ITypeSymbol Unwrap(ITypeSymbol type) =>
-                type is INamedTypeSymbol n && n.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
-                    ? n.TypeArguments[0] : type;
         }
 
         private bool IgnoredOnRead(ISymbol property)
