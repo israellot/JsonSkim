@@ -2,6 +2,7 @@ using System.Reflection;
 using JsonSkim.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
 using Xunit;
 
 namespace JsonSkim.Tests;
@@ -35,7 +36,8 @@ public partial class GeneratorDiagnosticTests
             """;
         var (compilation, errors) = Generate(source);
         Assert.Equal(4, errors.Length);
-        Assert.All(errors, d => Assert.Equal("JSONSKIM001", d.Id));
+        Assert.Equal(["JSONSKIM001", "JSONSKIM001", "JSONSKIM013", "JSONSKIM013"],
+            errors.Select(error => error.Id).Order());
         Assert.Contains(errors, d => SourceAt(d.Location) == "Uri");
         var version = Assert.Single(errors, d => SourceAt(d.Location).Contains("typeof(Version)"));
         Assert.Contains(version.AdditionalLocations, location => SourceAt(location) == "Version");
@@ -67,7 +69,7 @@ public partial class GeneratorDiagnosticTests
         Assert.Equal(2, errors.Length);
         Assert.All(errors, error =>
         {
-            Assert.Equal("JSONSKIM001", error.Id);
+            Assert.Equal("JSONSKIM019", error.Id);
             Assert.Contains("no bindable JSON members", error.GetMessage());
         });
         Assert.Contains(errors, error => SourceAt(error.Location) == "KeyValuePair<string, int>");
@@ -90,7 +92,8 @@ public partial class GeneratorDiagnosticTests
             """;
         var (compilation, errors) = Generate(source);
         Assert.Equal(2, errors.Length);
-        Assert.All(errors, d => { Assert.Equal("JSONSKIM001", d.Id); Assert.True(d.Location.IsInSource); });
+        Assert.Equal(["JSONSKIM006", "JSONSKIM007"], errors.Select(error => error.Id).Order());
+        Assert.All(errors, error => Assert.True(error.Location.IsInSource));
         Assert.DoesNotContain(compilation.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
     }
 
@@ -107,9 +110,48 @@ public partial class GeneratorDiagnosticTests
             """;
         var (compilation, errors) = Generate(source);
         var error = Assert.Single(errors);
-        Assert.Equal("JSONSKIM001", error.Id);
+        Assert.Equal("JSONSKIM012", error.Id);
         Assert.Equal("NamedList", SourceAt(error.Location));
         Assert.Contains("SetsRequiredMembers", error.GetMessage());
+        Assert.DoesNotContain(compilation.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void ExpandingGenericRecursionReportsADiagnosticAndKeepsOtherRoots()
+    {
+        const string source = """
+            using System.Collections.Generic;
+            public record Node<T>(Node<List<T>>? Child);
+            public static class Consumer
+            {
+                public static int Valid() => JsonSkimParser.Deserialize<int>("42");
+                public static Node<int> Read() => JsonSkimParser.Deserialize<Node<int>>("{}");
+            }
+            """;
+        var (compilation, errors) = Generate(source);
+        var error = Assert.Single(errors);
+        Assert.Equal("JSONSKIM022", error.Id);
+        Assert.Contains("Recursive generic model", error.GetMessage());
+        Assert.DoesNotContain(compilation.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Theory]
+    [InlineData("public Node<U,List<T>>? Next { get; set; }")]
+    [InlineData("public Node<List<U>,int>? First { get; set; } public Node<int,T>? Second { get; set; }")]
+    public void ExpandingCyclesAcrossArgumentSlotsOrMemberPathsAreRejected(string members)
+    {
+        string source = $$"""
+            using System.Collections.Generic;
+            public class Node<T,U> { {{members}} }
+            public class Consumer
+            {
+                public Node<string,bool> Read() => JsonSkimParser.Deserialize<Node<string,bool>>("{}");
+            }
+            """;
+        var (compilation, errors) = Generate(source);
+        var error = Assert.Single(errors);
+        Assert.Equal("JSONSKIM022", error.Id);
+        Assert.Contains("Recursive generic model", error.GetMessage());
         Assert.DoesNotContain(compilation.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
     }
 
@@ -158,12 +200,56 @@ public partial class GeneratorDiagnosticTests
         Assert.True((bool)consumer.GetMethod("Check")!.Invoke(null, null)!);
     }
 
-    private static (Compilation Compilation, Diagnostic[] Errors) Generate(string source)
+    [Theory]
+    [InlineData("Acme.event")]
+    [InlineData("Acme.@event")]
+    public void RootNamespaceCanContainAKeyword(string rootNamespace)
+    {
+        const string source = """
+            namespace Acme.@event;
+            internal static class Consumer
+            {
+                public static int Read() => JsonSkimParser.Deserialize<int>("42");
+            }
+            """;
+        var (compilation, errors) = Generate(source, rootNamespace);
+        Assert.Empty(errors);
+        Assert.DoesNotContain(compilation.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(Accessibility.Internal, compilation.GetTypeByMetadataName("Acme.event.JsonSkimParser")!.DeclaredAccessibility);
+    }
+
+    [Fact]
+    public void InvalidRootNamespaceReportsAContractDiagnostic()
+    {
+        var (_, errors) = Generate("public class Model { }", "Acme.bad-name");
+        var error = Assert.Single(errors);
+        Assert.Equal("JSONSKIM003", error.Id);
+        Assert.Contains("Acme.bad-name", error.GetMessage());
+    }
+
+    private sealed class BuildOptions(string rootNamespace) : AnalyzerConfigOptionsProvider
+    {
+        public override AnalyzerConfigOptions GlobalOptions { get; } = new Options(rootNamespace);
+        public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => GlobalOptions;
+        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => GlobalOptions;
+
+        private sealed class Options(string rootNamespace) : AnalyzerConfigOptions
+        {
+            public override bool TryGetValue(string key, out string value)
+            {
+                value = rootNamespace;
+                return key == "build_property.RootNamespace";
+            }
+        }
+    }
+
+    private static (Compilation Compilation, Diagnostic[] Errors) Generate(string source, string? rootNamespace = null)
     {
         var tree = CSharpSyntaxTree.ParseText(source, path: "Consumer.cs");
         var input = CSharpCompilation.Create("DiagnosticsConsumer", [tree], References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(new ProjectionGenerator());
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            [new ProjectionGenerator().AsSourceGenerator()], optionsProvider: rootNamespace == null ? null : new BuildOptions(rootNamespace));
         driver.RunGeneratorsAndUpdateCompilation(input, out var output, out var diagnostics);
         return (output, diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToArray());
     }

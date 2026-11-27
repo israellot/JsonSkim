@@ -4,21 +4,21 @@ namespace JsonSkim.Generator;
 
 public sealed partial class ProjectionGenerator
 {
-    private sealed partial class Emitter
+    private sealed partial class Binder
     {
-        private sealed class Member(ISymbol symbol, ITypeSymbol type, string jsonName, bool writable, bool required)
+        private sealed class Member(ISymbol symbol, ITypeSymbol type, string jsonName, bool writable, bool required, bool ignored)
         {
             public ISymbol Symbol { get; } = symbol;
             public ITypeSymbol Type { get; } = type;
             public string Name { get; } = jsonName;
             public bool Writable { get; } = writable;
             public bool Required { get; } = required;
-            public bool Ignored { get; } = IgnoredOnRead(symbol);
+            public bool Ignored { get; } = ignored;
             public IParameterSymbol? Parameter { get; set; }
         }
 
-        private static bool SetsRequiredMembers(IMethodSymbol ctor) => ctor.GetAttributes().Any(a =>
-            a.AttributeClass?.ToDisplayString() == "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute");
+        private bool SetsRequiredMembers(IMethodSymbol ctor) => ctor.GetAttributes().Any(a =>
+            framework.Matches(a.AttributeClass, "SetsRequiredMembersAttribute"));
 
         private static bool HasRequiredMembers(INamedTypeSymbol type)
         {
@@ -31,7 +31,7 @@ public sealed partial class ProjectionGenerator
         private IMethodSymbol SelectConstructor(INamedTypeSymbol type)
         {
             if (type.IsAbstract || type.IsFileLocal || !compilation.IsSymbolAccessibleWithin(type, context))
-                throw new ContractException(type, $"'{type}' must be concrete and accessible to the projection context.");
+                throw new ContractException(type, Rules.InvalidModel, type);
             var annotated = type.InstanceConstructors.Where(c => HasJsonAttribute(c, "JsonConstructorAttribute")).ToArray();
             var publicCtors = type.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public).ToArray();
             var ctor = annotated.Length switch
@@ -42,7 +42,7 @@ public sealed partial class ProjectionGenerator
                 _ => null
             };
             if (ctor == null || !compilation.IsSymbolAccessibleWithin(ctor, context) || ctor.Parameters.Any(p => p.RefKind != RefKind.None))
-                throw new ContractException(type, $"'{type}' needs an unambiguous accessible JSON constructor.");
+                throw new ContractException(type, Rules.AmbiguousConstructor, type);
             return ctor;
         }
 
@@ -50,17 +50,20 @@ public sealed partial class ProjectionGenerator
         {
             var members = new List<Member>();
             var ignoredOverrides = new HashSet<IPropertySymbol>(SymbolEqualityComparer.Default);
-            for (var t = type; t != null && t.SpecialType is not (SpecialType.System_Object or SpecialType.System_ValueType); t = t.BaseType)
+            for (var t = type;
+                t != null && t.SpecialType is not (SpecialType.System_Object or SpecialType.System_ValueType); t = t.BaseType)
             {
                 RejectContractAttributes(t);
                 foreach (var symbol in t.GetMembers())
                 {
                     if (symbol.IsStatic) continue;
                     bool include = HasJsonAttribute(symbol, "JsonIncludeAttribute");
-                    if (!include && (symbol is IFieldSymbol || symbol is IPropertySymbol { DeclaredAccessibility: not Accessibility.Public }))
+                    if (!include &&
+                        (symbol is IFieldSymbol || symbol is IPropertySymbol { DeclaredAccessibility: not Accessibility.Public }))
                     {
-                        if (symbol is (IFieldSymbol { IsRequired: true } or IPropertySymbol { IsRequired: true }) && !SetsRequiredMembers(ctor))
-                            throw new ContractException(symbol, $"Required member '{symbol}' needs [JsonInclude] or a constructor marked [SetsRequiredMembers].");
+                        if (symbol is (IFieldSymbol { IsRequired: true } or IPropertySymbol { IsRequired: true })
+                            && !SetsRequiredMembers(ctor))
+                            throw new ContractException(symbol, Rules.ExcludedRequiredMember, symbol);
                         continue;
                     }
 
@@ -77,13 +80,13 @@ public sealed partial class ProjectionGenerator
                         writable = p.SetMethod != null && (p.SetMethod.DeclaredAccessibility == Accessibility.Public ||
                             include && compilation.IsSymbolAccessibleWithin(p.SetMethod, context));
                         if (include && p.SetMethod != null && !writable)
-                            throw new ContractException(p, $"Setter of '{p}' is inaccessible to the projection context.");
+                            throw new ContractException(p, Rules.InaccessibleMember, "Setter", p);
                         keywordRequired = p.IsRequired;
                     }
                     else if (symbol is IFieldSymbol field)
                     {
                         if (!compilation.IsSymbolAccessibleWithin(field, context))
-                            throw new ContractException(field, $"Field '{field}' is inaccessible to the projection context.");
+                            throw new ContractException(field, Rules.InaccessibleMember, "Field", field);
                         memberType = field.Type;
                         writable = !field.IsReadOnly;
                         keywordRequired = field.IsRequired;
@@ -91,12 +94,13 @@ public sealed partial class ProjectionGenerator
                     else continue;
 
                     var name = symbol.GetAttributes().FirstOrDefault(a =>
-                        a.AttributeClass?.ToDisplayString() == JsonNamespace + "JsonPropertyNameAttribute");
+                        framework.Matches(a.AttributeClass, "JsonPropertyNameAttribute"));
                     string key = name == null ? symbol.Name : name.ConstructorArguments[0].Value as string ??
-                        throw new ContractException(symbol, $"'{symbol}' has a null JSON property name.");
+                        throw new ContractException(symbol, Rules.NullPropertyName, symbol);
                     if (members.Any(m => !m.Ignored && m.Symbol.Name == symbol.Name && m.Name == key)) continue; // Hidden base member.
                     var member = new Member(symbol, memberType, key, writable,
-                        HasJsonAttribute(symbol, "JsonRequiredAttribute") || keywordRequired && !SetsRequiredMembers(ctor));
+                        HasJsonAttribute(symbol, "JsonRequiredAttribute") || keywordRequired && !SetsRequiredMembers(ctor),
+                        IgnoredOnRead(symbol));
                     if (!member.Ignored) RejectContractAttributes(symbol);
                     members.Add(member);
                 }
@@ -110,7 +114,7 @@ public sealed partial class ProjectionGenerator
                 if (matches.Any(m => !m.Ignored)) matches = matches.Where(m => !m.Ignored).ToArray();
                 if (matches.Length == 0 || matches.Any(m => !SymbolEqualityComparer.Default.Equals(
                     OriginalProperty(m.Symbol), OriginalProperty(matches[0].Symbol))))
-                    throw new ContractException(parameter, $"Constructor parameter '{parameter.Name}' must match one CLR member by name and type.");
+                    throw new ContractException(parameter, Rules.UnboundParameter, parameter.Name);
                 foreach (var match in matches) match.Parameter = parameter;
             }
 
@@ -118,13 +122,12 @@ public sealed partial class ProjectionGenerator
             foreach (var m in members)
             {
                 if (m.Required && (m.Ignored || !m.Writable && m.Parameter == null))
-                    throw new ContractException(m.Symbol, $"Required member '{m.Symbol}' must be readable from JSON.");
+                    throw new ContractException(m.Symbol, Rules.UnreadableRequiredMember, m.Symbol);
                 if (!m.Ignored && (m.Writable || m.Parameter != null) && !keys.Add(m.Name))
-                    throw new ContractException(m.Symbol, $"Duplicate JSON property name '{m.Name}' in '{type}'.");
+                    throw new ContractException(m.Symbol, Rules.DuplicateName, m.Name, type);
             }
             if (keys.Count == 0 && members.FirstOrDefault(m => !m.Ignored) is { } unbound)
-                throw new ContractException(unbound.Symbol, $"'{type}' has no bindable JSON members. " +
-                    "Use a writable member or a matching constructor parameter, or mark intentionally omitted members with [JsonIgnore].");
+                throw new ContractException(unbound.Symbol, Rules.NoBindableMembers, type);
             return members.Where(m => !m.Ignored && (m.Writable || m.Parameter != null)).ToList();
         }
 

@@ -13,11 +13,15 @@ bash tools/test-jsonskim-package.sh
 
 The first command builds the solution and runs its unit tests. The second packs JsonSkim, restores a sample from a temporary local feed, and runs it. This catches errors that a project reference can hide, such as a missing generator in the package. Use Bash for the script (Git Bash works on Windows).
 
+The runtime's public API baseline includes the reader types referenced by compiled consumers. Add new signatures to `src/JsonSkim/PublicAPI.Unshipped.txt` and document their behavior in XML comments. New generator diagnostics have stable IDs tracked in `src/JsonSkim.Generator/AnalyzerReleases.Unshipped.md`.
+
 When changing a parser or generator, add a regression case covering the affected entry point. For changes to vectorized code, rerun the tests with hardware intrinsics disabled:
 
 ```sh
 DOTNET_EnableHWIntrinsic=0 dotnet test -c Release --no-build
 ```
+
+For changes to generator caching, use the [incremental generation benchmark](tools/benchmarks/GeneratorEdits/README.md) to measure emitter runs, elapsed time, and allocations.
 
 For allocation-sensitive changes, run `dotnet run -c Release --project benchmarks/RequestKey -- --verify`. For changes affecting trimming or generated code, CI also runs `bash tools/test-jsonskim-package.sh --native-aot` on Linux with the native build toolchain installed.
 
