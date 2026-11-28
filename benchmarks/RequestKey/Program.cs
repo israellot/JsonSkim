@@ -19,6 +19,8 @@ if (args is ["--verify"])
         finally { stream.Cleanup(); }
     }
 }
+else if (args is ["--datacontract", .. var contractOptions])
+    BenchmarkSwitcher.FromTypes([typeof(DataContractBenchmarks)]).Run(contractOptions);
 else if (args is ["--stream", .. var options])
     BenchmarkSwitcher.FromTypes([typeof(StreamArrayBenchmarks)]).Run(options);
 else

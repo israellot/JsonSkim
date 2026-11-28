@@ -68,7 +68,7 @@ public sealed partial class JsonSkimGenerator
 
         internal static readonly DiagnosticDescriptor ExcludedRequiredMember = new(
             "JSONSKIM013", "Required member excluded",
-            "Required member '{0}' needs [JsonInclude] or a constructor marked [SetsRequiredMembers]",
+            "Required member '{0}' needs [JsonInclude], [DataMember], or a constructor marked [SetsRequiredMembers] for a C# required member",
             "JsonSkim", DiagnosticSeverity.Error, true);
 
         internal static readonly DiagnosticDescriptor InaccessibleMember = new(
@@ -135,6 +135,11 @@ public sealed partial class JsonSkimGenerator
         internal static readonly DiagnosticDescriptor InvalidPropertyName = new(
             "JSONSKIM026", "Invalid Unicode in JSON property name",
             "The JSON property name on '{0}' contains an unpaired UTF-16 surrogate",
+            "JsonSkim", DiagnosticSeverity.Error, true);
+
+        internal static readonly DiagnosticDescriptor InvalidDataMember = new(
+            "JSONSKIM027", "Unbindable data member",
+            "Data member '{0}' must be an instance field or non-indexed property with a writable value or a matching constructor parameter",
             "JsonSkim", DiagnosticSeverity.Error, true);
     }
 

@@ -36,6 +36,10 @@ public sealed partial class JsonSkimGenerator
                 if (Resolve(JsonNamespace + name) is { } symbol) attributes.Add(name, symbol);
             if (Resolve("System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute") is { } required)
                 attributes.Add(required.Name, required);
+            foreach (var name in new[] { "DataContractAttribute", "DataMemberAttribute", "IgnoreDataMemberAttribute",
+                "KnownTypeAttribute", "CollectionDataContractAttribute", "OnDeserializingAttribute",
+                "OnDeserializedAttribute", "IExtensibleDataObject" })
+                if (Resolve("System.Runtime.Serialization." + name) is { } symbol) attributes.Add(name, symbol);
 
             // A consumer can declare a type with the same qualified name as a framework type.
             // Match only the symbol supplied by its references.

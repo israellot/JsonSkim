@@ -65,11 +65,33 @@ The following types work at the root, as members, and as collection elements.
 
 - Input is BOM-free JSON. The decoder validates the entire document, including UTF-8 and escapes in ignored values. Error offsets are zero-based from the start of the supplied input. String and character-span inputs use UTF-16 code units, so the offset can index the original text. UTF-8 byte spans and streams use byte offsets. An invalid UTF-8 sequence reports its first byte even when a stream read splits the sequence. A malformed string escape points to the first invalid byte (or character for text input). A truncated escape points to the end of the supplied input. The default nesting limit is 64. Malformed input, a missing required property, or a value incompatible with the declared type throws `JsonException`. Numeric overflow errors name the target type and point to the start of the number, including its minus sign when present.
 - Member names are case-sensitive after unescaping. Use `[JsonPropertyName]` and `[JsonIgnore]` to control the mapping. A mapped name containing an unpaired UTF-16 surrogate produces `JSONSKIM026` on the member declaration. Public setters and `init` accessors are supported. Use `[JsonInclude]` for fields or accessible non-public members. Distinct wire names on a base property and its overrides address the same virtual setter. An ignored `new` property leaves the base property available.
-- A later duplicate supplies the final value. C# `required` and `[JsonRequired]` check presence. An explicit JSON `null` satisfies a required reference member, including one declared `string`. Nullable reference annotations are compile-time guidance. A non-nullable value type such as `int` rejects `null`. A missing-property error points just after the object’s closing brace. A C# required field needs `[JsonInclude]` unless the selected constructor is marked `[SetsRequiredMembers]`. That constructor satisfies C# required members. Explicit `[JsonRequired]` still checks the input.
+- A later duplicate supplies the final value. C# `required` and `[JsonRequired]` check presence. An explicit JSON `null` satisfies a required reference member, including one declared `string`. Nullable reference annotations are compile-time guidance. A non-nullable value type such as `int` rejects `null`. A missing-property error points just after the object’s closing brace. A C# required field needs `[JsonInclude]` or `[DataMember]` unless the selected constructor is marked `[SetsRequiredMembers]`. That constructor satisfies C# required members. Explicit `[JsonRequired]` still checks the input.
 - JsonSkim prefers a public parameterless constructor, or the sole public constructor when parameterized. Use `[JsonConstructor]` to select an accessible constructor. The selected overload is preserved even when closing a generic model makes parameter types coincide or another constructor has higher C# overload priority. Its parameters bind to CLR member names case-insensitively and must match their types. JSON names can differ. Absent arguments use their optional defaults or the type's default value.
 - A model with JSON members needs at least one writable or constructor-bound member. Otherwise the generator reports `JSONSKIM019`. Empty models and models that explicitly ignore all their members can still consume an object and validate its contents.
 - An omitted writable or init-only member keeps the value set by its initializer or constructor. This can differ from .NET 10 source-generated System.Text.Json for omitted init-only members. For models combining constructor arguments with other setters, JsonSkim reads each value once. After construction it invokes the setters in JSON order, including every duplicate.
 - String enum names, collection interfaces, custom converters, polymorphic type selection, and DOM targets are outside the supported model contract. Unsupported model shapes produce a diagnostic at the call or registration that requested the type. The generator continues to emit decoders for supported roots.
+
+## DataContract attributes
+
+A type marked with `[DataContract]` reads only the instance fields and properties marked with `[DataMember]` or `[JsonInclude]`. Each declaring type in an inheritance chain chooses its own policy. On an ordinary model, `[DataMember]` includes that member alongside eligible public properties. `[IgnoreDataMember]` and a read-time `[JsonIgnore]` both exclude a member.
+
+```csharp
+using System.Runtime.Serialization;
+
+[DataContract]
+public sealed class Player
+{
+    [DataMember(Name = "id", IsRequired = true)] public int Id { get; private set; }
+    [DataMember(Name = "score")] public long Score;
+    public string State { get; set; } = "new";
+}
+```
+
+With `{"score":7,"State":"old","id":0}`, the parser sets `Score` to 7 and `Id` to 0. `State` keeps its initializer. Omitting `id` throws `JsonException`. Names resolve in order from `[JsonPropertyName]`, `DataMember.Name`, then the CLR name. `IsRequired` checks presence even when the constructor has `[SetsRequiredMembers]`.
+
+A private field or setter marked with `[DataMember]` uses a generated `UnsafeAccessor`. Constructor parameters still bind by CLR name and type. Readonly fields and getter-only data members need a matching constructor parameter. When a separate project's reference assembly omits private members, generate the parser in the model project or compile against assembly metadata that contains those members.
+
+`DataMember.Order`, `EmitDefaultValue`, and the contract's `Name` and `Namespace` have no effect on reading JSON. Enums retain their numeric representation. The generator reports unsupported contracts that request reference preservation, known-type polymorphism, deserialization callbacks, extension data, or custom collection contracts.
 
 ## Dictionaries and named collections
 

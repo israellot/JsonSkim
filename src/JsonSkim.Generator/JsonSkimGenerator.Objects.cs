@@ -39,8 +39,12 @@ public sealed partial class JsonSkimGenerator
 
         private Assignment BindAssignment(INamedTypeSymbol type, Member member)
         {
-            if (member.Symbol is IPropertySymbol { SetMethod: { IsInitOnly: true } setter })
-                return new Assignment(Accessor(setter), type.IsValueType ? "ref result" : "result");
+            string receiver = type.IsValueType ? "ref result" : "result";
+            if (member.Symbol is IPropertySymbol { SetMethod: { } setter } &&
+                (setter.IsInitOnly || !compilation.IsSymbolAccessibleWithin(setter, context)))
+                return new Assignment(Accessor(setter), receiver);
+            if (member.Symbol is IFieldSymbol field && !compilation.IsSymbolAccessibleWithin(field, context))
+                return new Assignment(Accessor(field, $"({receiver})"), null);
             string target = SymbolEqualityComparer.Default.Equals(type, member.Symbol.ContainingType)
                 ? "result" : $"(({TypeName(member.Symbol.ContainingType)})result)";
             return new Assignment(new CodeReference($"{target}.@{member.Symbol.Name}"), null);
