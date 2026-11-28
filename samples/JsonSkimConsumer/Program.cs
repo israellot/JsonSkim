@@ -1,3 +1,4 @@
+using System.Runtime.Serialization;
 using JsonSkimConsumer;
 
 var json = """{"Day":"2024-02-29","Keys":[{"Status":503}],"Counts":{"OK":3}}"""u8;
@@ -12,6 +13,9 @@ using var stream = new MemoryStream("""[{"Status":503}]"""u8.ToArray());
 if (JsonSkimParser.EnumerateArray<RequestKey>(stream).Single().Status != 503 ||
     JsonSkimParser.Deserialize<RequestKey>("{}").Status != 0)
     throw new InvalidOperationException("Unexpected generic result.");
+var counter = JsonSkimParser.Deserialize<Counter<long>>("""{"Count":2,"value":503}"""u8)!;
+if (counter.Value != 503 || counter.Count != 2)
+    throw new InvalidOperationException("Unexpected DataContract result.");
 Console.WriteLine("Decoded request batch.");
 
 internal readonly record struct RequestKey(int Status);
@@ -20,4 +24,12 @@ internal sealed record Batch(DateOnly Day)
 {
     public required RequestKey[] Keys { get; init; }
     public required Counts Counts { get; init; }
+}
+
+[DataContract]
+internal sealed class Counter<T>
+{
+    [DataMember(Name = "value", IsRequired = true)] private T? stored = default;
+    [DataMember] public int Count { get; private set; }
+    public T? Value => stored;
 }

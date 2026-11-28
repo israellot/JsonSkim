@@ -15,10 +15,10 @@ public sealed partial class JsonSkimGenerator
 
         // UnsafeAccessor binds against the declaring type's open signature. Mirror its generic
         // parameters on the helper, then specialize the helper at each generated call site.
-        private CodeReference Accessor(IMethodSymbol method, string suffix = "")
+        private CodeReference Accessor(ISymbol member, string suffix = "")
         {
-            var arguments = DeclaringTypes(method.ContainingType).SelectMany(t => t.TypeArguments).Select(TypeName);
-            return new CodeReference(TypeArguments(arguments) + ".Invoke" + suffix, BindAccessor(method.OriginalDefinition));
+            var arguments = DeclaringTypes(member.ContainingType).SelectMany(t => t.TypeArguments).Select(TypeName);
+            return new CodeReference(TypeArguments(arguments) + ".Invoke" + suffix, BindAccessor(member.OriginalDefinition));
         }
 
         private static string TypeArguments(IEnumerable<string> names)
@@ -27,9 +27,9 @@ public sealed partial class JsonSkimGenerator
             return args.Length == 0 ? "" : "<" + args + ">";
         }
 
-        private static AccessorDeclaration BindAccessor(IMethodSymbol method)
+        private static AccessorDeclaration BindAccessor(ISymbol member)
         {
-            var owner = method.ContainingType;
+            var owner = member.ContainingType;
             var parameters = DeclaringTypes(owner).SelectMany(t => t.TypeParameters).ToArray();
             if (parameters.Select(p => p.Name).Distinct().Count() != parameters.Length)
                 throw new ContractException(owner, Rules.ShadowedTypeParameter, owner);
@@ -46,12 +46,18 @@ public sealed partial class JsonSkimGenerator
                 if (constraints.Count > 0) header += $" where @{p.Name} : {string.Join(", ", constraints)}";
             }
             const string runtime = "global::System.Runtime.CompilerServices.";
+            string receiver = $"{(owner.IsValueType ? "ref " : "")}{TypeName(owner)} instance";
+            string name = Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(member.MetadataName, true);
+            if (member is IFieldSymbol field)
+                return new AccessorDeclaration(header, $"[{runtime}UnsafeAccessor({runtime}UnsafeAccessorKind.Field, Name = {name})]",
+                    $"internal static extern ref {TypeName(field.Type)} Invoke({receiver});");
+
+            var method = (IMethodSymbol)member;
             bool constructor = method.MethodKind == MethodKind.Constructor;
-            string kind = constructor ? "Constructor" :
-                $"Method, Name = {Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(method.MetadataName, true)}";
+            string kind = constructor ? "Constructor" : $"Method, Name = {name}";
             string attribute = $"[{runtime}UnsafeAccessor({runtime}UnsafeAccessorKind.{kind})]";
             var args = new List<string>();
-            if (!constructor) args.Add($"{(owner.IsValueType ? "ref " : "")}{TypeName(owner)} instance");
+            if (!constructor) args.Add(receiver);
             args.AddRange(method.Parameters.Select(p => $"{TypeName(p.Type)} arg{p.Ordinal}"));
             return new AccessorDeclaration(header, attribute,
                 $"internal static extern {(constructor ? TypeName(owner) : "void")} Invoke({string.Join(", ", args)});");

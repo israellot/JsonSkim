@@ -51,6 +51,18 @@ public sealed partial class JsonSkimGenerator : IIncrementalGenerator
                 return BindObject((INamedTypeSymbol)type);
 
             var target = (INamedTypeSymbol)type;
+            // Collection readers consume entries only. An object contract or a data member
+            // on a collection subclass would otherwise silently lose its state.
+            for (var t = target; !SymbolEqualityComparer.Default.Equals(t, collection); t = t.BaseType!)
+            {
+                RejectContractAttributes(t);
+                RejectDataContractCallbacks(t);
+                if (HasAttribute(t, "DataContractAttribute"))
+                    throw new ContractException(t, Rules.UnsupportedAttribute, t, "DataContract on a collection");
+                foreach (var member in t.GetMembers())
+                    if (HasAttribute(member, "DataMemberAttribute") && !IgnoredOnRead(member))
+                        throw new ContractException(member, Rules.UnsupportedAttribute, member, "DataMember on a collection");
+            }
             var ctor = target.InstanceConstructors.FirstOrDefault(c =>
                 c.Parameters.Length == 0 && compilation.IsSymbolAccessibleWithin(c, context));
             if (target.IsAbstract || ctor == null)
@@ -144,7 +156,8 @@ public sealed partial class JsonSkimGenerator : IIncrementalGenerator
 
         private bool IgnoredOnRead(ISymbol property)
         {
-            var attr = property.GetAttributes().FirstOrDefault(a => framework.Matches(a.AttributeClass, "JsonIgnoreAttribute"));
+            if (HasAttribute(property, "IgnoreDataMemberAttribute")) return true;
+            var attr = GetAttribute(property, "JsonIgnoreAttribute");
             if (attr == null) return false;
             foreach (var argument in attr.NamedArguments)
                 if (argument.Key == "Condition")
@@ -162,13 +175,27 @@ public sealed partial class JsonSkimGenerator : IIncrementalGenerator
                 if (attr.AttributeClass is not { } attribute || !framework.Matches(attribute, attribute.Name)) continue;
                 if (attribute.Name is "JsonConverterAttribute" or "JsonNumberHandlingAttribute" or
                     "JsonExtensionDataAttribute" or "JsonPolymorphicAttribute" or
-                    "JsonDerivedTypeAttribute" or "JsonObjectCreationHandlingAttribute" or "JsonUnmappedMemberHandlingAttribute")
+                    "JsonDerivedTypeAttribute" or "JsonObjectCreationHandlingAttribute" or "JsonUnmappedMemberHandlingAttribute" or
+                    "KnownTypeAttribute" or "CollectionDataContractAttribute")
                     throw new ContractException(symbol, Rules.UnsupportedAttribute, symbol, attribute.Name);
+                if (attribute.Name == "DataContractAttribute" && attr.NamedArguments.Any(a => a.Key == "IsReference" && a.Value.Value is true))
+                    throw new ContractException(symbol, Rules.UnsupportedAttribute, symbol, "DataContract(IsReference = true)");
             }
         }
 
-        private bool HasJsonAttribute(ISymbol symbol, string name) =>
-            symbol.GetAttributes().Any(a => framework.Matches(a.AttributeClass, name));
+        private AttributeData? GetAttribute(ISymbol symbol, string name) =>
+            symbol.GetAttributes().FirstOrDefault(a => framework.Matches(a.AttributeClass, name));
+
+        private bool HasAttribute(ISymbol symbol, string name) => GetAttribute(symbol, name) != null;
+
+        private void RejectDataContractCallbacks(INamedTypeSymbol type)
+        {
+            if (type.AllInterfaces.Any(i => framework.Matches(i, "IExtensibleDataObject")))
+                throw new ContractException(type, Rules.UnsupportedAttribute, type, "IExtensibleDataObject");
+            foreach (var method in type.GetMembers().OfType<IMethodSymbol>())
+                if (HasAttribute(method, "OnDeserializingAttribute") || HasAttribute(method, "OnDeserializedAttribute"))
+                    throw new ContractException(method, Rules.UnsupportedCallback, method);
+        }
 
         // Reordering arguments or selecting one of their subterms can only produce
         // finitely many specializations. Include enclosing types for nested models.

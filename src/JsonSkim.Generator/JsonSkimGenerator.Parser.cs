@@ -177,6 +177,8 @@ public sealed partial class JsonSkimGenerator
             $"/// <summary>Reads JSON into the types registered in this assembly.</summary>\ninternal static class {name}";
         string stub = header + " { " + string.Join(" ", EntryPoints.Select(entry => entry.Signature + " => throw null!;")) + " }";
         var options = compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions;
+        // Contract members and deserialization callbacks can be private in a referenced assembly.
+        compilation = compilation.WithOptions(compilation.Options.WithMetadataImportOptions(MetadataImportOptions.All));
         compilation = compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(stub, options));
         var parser = compilation.Assembly.GetTypeByMetadataName(fullName) ??
             throw new ContractException(compilation.Assembly, Rules.FacadeDeclaration, fullName);

@@ -28,7 +28,7 @@ Console.WriteLine(product.Sku); // 4512
 internal readonly record struct Product(int Sku, decimal SalePrice);
 ```
 
-Declare a record with the fields you need. The generator discovers `Product` from the call to `Deserialize<Product>` and places the parser in the app’s root namespace, `Catalog`. Registration attributes are optional.
+Declare a record with the fields you need. The generator discovers `Product` from the call to `Deserialize<Product>` and places the parser in the app’s root namespace, `Catalog`. Registration attributes are optional. Existing models can use `[DataContract]` and `[DataMember]` to select and rename fields or properties. [DataContract example](src/JsonSkim/README.md#datacontract-attributes)
 
 ## Performance on UTF-8 JSON
 

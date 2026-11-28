@@ -249,7 +249,12 @@ public sealed partial class JsonSkimGenerator
                 {
                     if (child.AsNode() is { } nested)
                     {
-                        if (!IsUnobservedInitializer(node, nested) && !IsDescribedElsewhere(node, nested))
+                        // Binding checks method attributes for deserialization callbacks.
+                        if (!headerOnly && node is BaseTypeDeclarationSyntax && nested is MethodDeclarationSyntax method)
+                        {
+                            foreach (var list in method.AttributeLists) Write(list, inExpression);
+                        }
+                        else if (!IsUnobservedInitializer(node, nested) && !IsDescribedElsewhere(node, nested))
                             Write(nested, inExpression);
                         continue;
                     }

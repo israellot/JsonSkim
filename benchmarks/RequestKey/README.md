@@ -4,6 +4,10 @@ Each decoder receives one complete UTF-8 object at a time and returns the same u
 
 The [current ARM64 and x64 comparison](../PublicFixtures/README.md#results) runs the same corpus at 1,024 benchmark invocations per iteration with 12 warmups. Each invocation processes all 1,024 records.
 
+## DataContract member access
+
+For the one-field DataContract comparison, run `dotnet run -c Release --project benchmarks/RequestKey -- --datacontract --filter '*'`. The benchmark reads the same UTF-8 object into three structs and returns the decoded integer. BenchmarkDotNet measures the time and managed allocations for a public property with `[JsonPropertyName]`, a public data member, and a private data-member field.
+
 ## Historical JsonSkim 1.0.0 verification
 
 Median milliseconds for the same mixed-order 1,024-record batch, measured on .NET 10.0.3 with adaptive 150 ms calibration, five warmups and eight measured iterations per launch. JsonSkim and the hand-written reader allocated zero managed bytes for the complete warmed batch, including the filter-and-sort workload with reusable output storage. Source-generated System.Text.Json allocated 32 bytes per record. [All v1 timings and standard deviations](v1-results.csv) · [Native x64 benchmark, tests and Native AOT consumer](https://github.com/israellot/simdjson-csharp-benchmarks/actions/runs/46001086262)

@@ -6,7 +6,8 @@ public sealed partial class JsonSkimGenerator
 {
     private sealed partial class Binder
     {
-        private sealed class Member(ISymbol symbol, ITypeSymbol type, string jsonName, bool writable, bool required, bool ignored)
+        private sealed class Member(ISymbol symbol, ITypeSymbol type, string jsonName, bool writable, bool required,
+            bool ignored, bool dataMember)
         {
             public ISymbol Symbol { get; } = symbol;
             public ITypeSymbol Type { get; } = type;
@@ -14,6 +15,7 @@ public sealed partial class JsonSkimGenerator
             public bool Writable { get; } = writable;
             public bool Required { get; } = required;
             public bool Ignored { get; } = ignored;
+            public bool DataMember { get; } = dataMember;
             public IParameterSymbol? Parameter { get; set; }
         }
 
@@ -32,7 +34,7 @@ public sealed partial class JsonSkimGenerator
         {
             if (type.IsAbstract || type.IsFileLocal || !compilation.IsSymbolAccessibleWithin(type, context))
                 throw new ContractException(type, Rules.InvalidModel, type);
-            var annotated = type.InstanceConstructors.Where(c => HasJsonAttribute(c, "JsonConstructorAttribute")).ToArray();
+            var annotated = type.InstanceConstructors.Where(c => HasAttribute(c, "JsonConstructorAttribute")).ToArray();
             var publicCtors = type.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public).ToArray();
             var ctor = annotated.Length switch
             {
@@ -54,53 +56,65 @@ public sealed partial class JsonSkimGenerator
                 t != null && t.SpecialType is not (SpecialType.System_Object or SpecialType.System_ValueType); t = t.BaseType)
             {
                 RejectContractAttributes(t);
+                RejectDataContractCallbacks(t);
+                bool optIn = HasAttribute(t, "DataContractAttribute");
                 foreach (var symbol in t.GetMembers())
                 {
-                    if (symbol.IsStatic) continue;
-                    bool include = HasJsonAttribute(symbol, "JsonIncludeAttribute");
-                    if (!include &&
-                        (symbol is IFieldSymbol || symbol is IPropertySymbol { DeclaredAccessibility: not Accessibility.Public }))
+                    if (symbol is not (IFieldSymbol or IPropertySymbol)) continue;
+                    var dataMember = GetAttribute(symbol, "DataMemberAttribute");
+                    bool ignored = IgnoredOnRead(symbol);
+                    bool keywordRequired = symbol is IFieldSymbol { IsRequired: true } or IPropertySymbol { IsRequired: true };
+                    bool required = HasAttribute(symbol, "JsonRequiredAttribute") ||
+                        dataMember?.NamedArguments.Any(a => a.Key == "IsRequired" && a.Value.Value is true) == true ||
+                        keywordRequired && !SetsRequiredMembers(ctor);
+                    if (symbol.IsStatic || symbol is IPropertySymbol { IsIndexer: true })
                     {
-                        if (symbol is (IFieldSymbol { IsRequired: true } or IPropertySymbol { IsRequired: true })
-                            && !SetsRequiredMembers(ctor))
+                        if (dataMember != null && ignored && required)
+                            throw new ContractException(symbol, Rules.UnreadableRequiredMember, symbol);
+                        if (dataMember != null && !ignored)
+                            throw new ContractException(symbol, Rules.InvalidDataMember, symbol);
+                        continue;
+                    }
+
+                    if (symbol is IPropertySymbol property)
+                    {
+                        if (ignoredOverrides.Contains(property)) continue;
+                        if (ignored)
+                            for (var parent = property.OverriddenProperty; parent != null; parent = parent.OverriddenProperty)
+                                ignoredOverrides.Add(parent);
+                    }
+                    bool include = dataMember != null || HasAttribute(symbol, "JsonIncludeAttribute");
+                    if (!include && (optIn || symbol is IFieldSymbol || symbol.DeclaredAccessibility != Accessibility.Public))
+                    {
+                        if (required && HasAttribute(symbol, "IgnoreDataMemberAttribute"))
+                            throw new ContractException(symbol, Rules.UnreadableRequiredMember, symbol);
+                        if (required && (optIn || keywordRequired))
                             throw new ContractException(symbol, Rules.ExcludedRequiredMember, symbol);
                         continue;
                     }
 
                     ITypeSymbol memberType;
-                    bool writable, keywordRequired;
-                    if (symbol is IPropertySymbol p && !p.IsIndexer && !ignoredOverrides.Contains(p))
+                    bool writable;
+                    if (symbol is IPropertySymbol p)
                     {
-                        // Distinct wire names on overrides and base declarations can target the same
-                        // virtual setter. An ignored override suppresses that entire override chain.
-                        if (IgnoredOnRead(p))
-                            for (var parent = p.OverriddenProperty; parent != null; parent = parent.OverriddenProperty)
-                                ignoredOverrides.Add(parent);
                         memberType = p.Type;
-                        writable = p.SetMethod != null && (p.SetMethod.DeclaredAccessibility == Accessibility.Public ||
+                        writable = p.SetMethod != null && (dataMember != null || p.SetMethod.DeclaredAccessibility == Accessibility.Public ||
                             include && compilation.IsSymbolAccessibleWithin(p.SetMethod, context));
                         if (include && p.SetMethod != null && !writable)
                             throw new ContractException(p, Rules.InaccessibleMember, "Setter", p);
-                        keywordRequired = p.IsRequired;
                     }
-                    else if (symbol is IFieldSymbol field)
+                    else
                     {
-                        if (!compilation.IsSymbolAccessibleWithin(field, context))
+                        var field = (IFieldSymbol)symbol;
+                        if (dataMember == null && !compilation.IsSymbolAccessibleWithin(field, context))
                             throw new ContractException(field, Rules.InaccessibleMember, "Field", field);
                         memberType = field.Type;
                         writable = !field.IsReadOnly;
-                        keywordRequired = field.IsRequired;
                     }
-                    else continue;
 
-                    var name = symbol.GetAttributes().FirstOrDefault(a =>
-                        framework.Matches(a.AttributeClass, "JsonPropertyNameAttribute"));
-                    string key = name == null ? symbol.Name : name.ConstructorArguments[0].Value as string ??
-                        throw new ContractException(symbol, Rules.NullPropertyName, symbol);
+                    string key = WireName(symbol, dataMember);
                     if (members.Any(m => !m.Ignored && m.Symbol.Name == symbol.Name && m.Name == key)) continue; // Hidden base member.
-                    var member = new Member(symbol, memberType, key, writable,
-                        HasJsonAttribute(symbol, "JsonRequiredAttribute") || keywordRequired && !SetsRequiredMembers(ctor),
-                        IgnoredOnRead(symbol));
+                    var member = new Member(symbol, memberType, key, writable, required, ignored, dataMember != null);
                     if (!member.Ignored) RejectContractAttributes(symbol);
                     members.Add(member);
                 }
@@ -123,6 +137,8 @@ public sealed partial class JsonSkimGenerator
             {
                 if (m.Required && (m.Ignored || !m.Writable && m.Parameter == null))
                     throw new ContractException(m.Symbol, Rules.UnreadableRequiredMember, m.Symbol);
+                if (m.DataMember && !m.Ignored && !m.Writable && m.Parameter == null)
+                    throw new ContractException(m.Symbol, Rules.InvalidDataMember, m.Symbol);
                 if (m.Ignored || (!m.Writable && m.Parameter == null)) continue;
                 bool unique = keys.Add(m.Name);
                 if (HasUnpairedSurrogate(m.Name))
@@ -136,6 +152,19 @@ public sealed partial class JsonSkimGenerator
             if (keys.Count == 0 && members.FirstOrDefault(m => !m.Ignored) is { } unbound)
                 throw new ContractException(unbound.Symbol, Rules.NoBindableMembers, type);
             return members.Where(m => !m.Ignored && (m.Writable || m.Parameter != null)).ToList();
+        }
+
+        private string WireName(ISymbol symbol, AttributeData? dataMember)
+        {
+            var jsonName = GetAttribute(symbol, "JsonPropertyNameAttribute");
+            if (jsonName != null) return Name(jsonName.ConstructorArguments[0]);
+            if (dataMember != null)
+                foreach (var argument in dataMember.NamedArguments)
+                    if (argument.Key == "Name") return Name(argument.Value);
+            return symbol.Name;
+
+            string Name(TypedConstant value) => value.Value as string ??
+                throw new ContractException(symbol, Rules.NullPropertyName, symbol);
         }
 
         private static bool HasUnpairedSurrogate(string name)
