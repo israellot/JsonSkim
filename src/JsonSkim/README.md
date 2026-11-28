@@ -51,7 +51,7 @@ using JsonSkim;
 
 ## Supported types
 
-The following types work at the root, as projected members, and as collection elements.
+The following types work at the root, as members, and as collection elements.
 
 | Family | Supported targets |
 | --- | --- |

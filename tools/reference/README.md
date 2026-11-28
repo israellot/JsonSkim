@@ -1,4 +1,4 @@
-# JsonSkim projection conformance
+# JsonSkim conformance
 
 From the repository root, run the check with Python 3 and the .NET 10 SDK.
 

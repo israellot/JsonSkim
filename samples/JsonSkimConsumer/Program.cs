@@ -3,15 +3,15 @@ using JsonSkimConsumer;
 var json = """{"Day":"2024-02-29","Keys":[{"Status":503}],"Counts":{"OK":3}}"""u8;
 var batch = JsonSkimParser.Deserialize<Batch>(json)!;
 if (batch.Day != new DateOnly(2024, 2, 29) || batch.Keys[0].Status != 503 || batch.Counts["ok"] != 3)
-    throw new InvalidOperationException("Unexpected projection.");
+    throw new InvalidOperationException("Unexpected result.");
 using var document = new MemoryStream(json.ToArray());
 var streamed = JsonSkimParser.Deserialize<Batch>(document)!;
 if (streamed.Keys[0] != batch.Keys[0] || streamed.Day != batch.Day || streamed.Counts["ok"] != 3)
-    throw new InvalidOperationException("Unexpected stream projection.");
+    throw new InvalidOperationException("Unexpected stream result.");
 using var stream = new MemoryStream("""[{"Status":503}]"""u8.ToArray());
 if (JsonSkimParser.EnumerateArray<RequestKey>(stream).Single().Status != 503 ||
     JsonSkimParser.Deserialize<RequestKey>("{}").Status != 0)
-    throw new InvalidOperationException("Unexpected generic projection.");
+    throw new InvalidOperationException("Unexpected generic result.");
 Console.WriteLine("Decoded request batch.");
 
 internal readonly record struct RequestKey(int Status);

@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Text.Json;
 using JsonSkim;
-using ProjectionConformance;
+using JsonSkimConformance;
 
 [assembly: JsonSkimSerializable(typeof(string))]
 [assembly: JsonSkimSerializable(typeof(bool))]
