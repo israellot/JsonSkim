@@ -45,8 +45,8 @@ Speedup is the median time for source-generated System.Text.Json (STJ) divided b
 
 Best Buy reads SKU, sale price, and the on-sale flag from fixed positions into a reusable result array. The synthetic RequestKey records vary the positions of the status and elapsed-time fields. GitHub events returns a fresh array, and update-center allocates a dictionary and its strings. [Workloads and fixture sources](benchmarks/PublicFixtures/README.md#workloads)
 
-<details>
-<summary>Warmed JIT medians in microseconds, including the hand-written reader</summary>
+
+Warmed JIT medians in microseconds, including the hand-written reader
 
 | Workload | M3 Max JsonSkim | M3 Max STJ | M3 Max hand-written | Xeon JsonSkim | Xeon STJ | Xeon hand-written |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -57,7 +57,7 @@ Best Buy reads SKU, sale price, and the on-sale flag from fixed positions into a
 | RequestKey · decode 1,024 requests | 545.3 | 2,731.7 | 2,640.3 | 819.5 | 3,055.6 | 2,945.4 |
 | RequestKey · keep 204 failures, then sort by elapsed time | 543.9 | 2,775.7 | 2,681.3 | 827.8 | 3,041.1 | 2,906.7 |
 
-</details>
+
 
 BenchmarkDotNet measured median time per complete in-memory batch or document on .NET 10.0.3 across three process launches, after warmup. Startup and disk I/O were excluded. Each decoder consumed the full input. Setup checked every decoded value against an independent DOM read. The fixtures contain valid JSON. JsonSkim validates Unicode in skipped strings, while the .NET baselines use their default skip behavior. [Reproduction steps](benchmarks/PublicFixtures/README.md#reproduction) · [JIT timings and allocations](benchmarks/PublicFixtures/results.csv) · [Native AOT timings and allocations](benchmarks/PublicFixtures/NativeAOT.md)
 
