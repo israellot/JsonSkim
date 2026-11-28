@@ -30,7 +30,7 @@ def dependency(name, url, digest):
 def main():
     archive = dependency("simdjson-data.tar.gz", f"https://codeload.github.com/simdjson/simdjson-data/tar.gz/{DATA}",
                          "257371accdfca69814ec88841031bd8183409abf5048fff797df516092b6ded9")
-    project = HERE / "ProjectionConformance.csproj"
+    project = HERE / "JsonSkimConformance.csproj"
     subprocess.run(["dotnet", "restore", project, "--locked-mode"], check=True, cwd=ROOT)
     subprocess.run(["dotnet", "build", project, "-c", "Release", "--no-restore"], check=True, cwd=ROOT)
     with tempfile.TemporaryDirectory() as folder, tarfile.open(archive) as source:

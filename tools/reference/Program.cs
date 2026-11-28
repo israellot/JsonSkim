@@ -1,12 +1,12 @@
 using System.Text.Json;
-using ProjectionConformance;
+using JsonSkimConformance;
 
 var paths = Directory.GetFiles(args.Single(), "*.json");
-Verify("span", json => JsonSkimParser.Deserialize<ProjectionProbe>(json, maxDepth: 1024));
+Verify("span", json => JsonSkimParser.Deserialize<ConformanceProbe>(json, maxDepth: 1024));
 Verify("short-read stream", json =>
 {
     using var stream = new ShortReadStream(json);
-    return JsonSkimParser.Deserialize<ProjectionProbe>(stream, maxDepth: 1024);
+    return JsonSkimParser.Deserialize<ConformanceProbe>(stream, maxDepth: 1024);
 });
 
 int selected = paths.Where(path => Path.GetFileName(path).StartsWith("y_", StringComparison.Ordinal))
@@ -14,7 +14,7 @@ int selected = paths.Where(path => Path.GetFileName(path).StartsWith("y_", Strin
 if (selected != 81) throw new InvalidDataException($"Expected 81 selected root cases, found {selected}.");
 Console.WriteLine($"Selected scalar and array roots: {selected} compared to System.Text.Json through span and stream.");
 
-void Verify(string reader, Func<byte[], ProjectionProbe?> decode)
+void Verify(string reader, Func<byte[], ConformanceProbe?> decode)
 {
     int accepted = 0, rejected = 0;
     foreach (string path in paths)
@@ -46,7 +46,7 @@ internal sealed class ShortReadStream(byte[] input) : MemoryStream(input)
     public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, Math.Min(count, 3));
 }
 
-internal sealed class ProjectionProbe
+internal sealed class ConformanceProbe
 {
     public int Before { get; set; }
     public int After { get; set; }

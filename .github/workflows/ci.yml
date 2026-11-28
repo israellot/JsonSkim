@@ -38,6 +38,6 @@ jobs:
         with:
           path: artifacts/reference/deps/simdjson-data.tar.gz
           key: jsonskim-conformance-${{ hashFiles('tools/reference/verify.py') }}
-      - name: Verify JsonSkim projection conformance
+      - name: Verify JsonSkim conformance
         if: runner.os != 'Windows'
         run: python3 tools/reference/verify.py

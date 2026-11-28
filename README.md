@@ -59,7 +59,7 @@ Best Buy reads SKU, sale price, and the on-sale flag from fixed positions into a
 
 </details>
 
-BenchmarkDotNet measured median time per complete in-memory batch or document on .NET 10.0.3 across three process launches, after warmup. Startup and disk I/O were excluded. Each decoder consumed the full input. Setup checked every projected value against an independent DOM read. The fixtures contain valid JSON. JsonSkim validates Unicode in skipped strings, while the .NET baselines use their default skip behavior. [Reproduction steps](benchmarks/PublicFixtures/README.md#reproduction) · [JIT timings and allocations](benchmarks/PublicFixtures/results.csv) · [Native AOT timings and allocations](benchmarks/PublicFixtures/NativeAOT.md)
+BenchmarkDotNet measured median time per complete in-memory batch or document on .NET 10.0.3 across three process launches, after warmup. Startup and disk I/O were excluded. Each decoder consumed the full input. Setup checked every decoded value against an independent DOM read. The fixtures contain valid JSON. JsonSkim validates Unicode in skipped strings, while the .NET baselines use their default skip behavior. [Reproduction steps](benchmarks/PublicFixtures/README.md#reproduction) · [JIT timings and allocations](benchmarks/PublicFixtures/results.csv) · [Native AOT timings and allocations](benchmarks/PublicFixtures/NativeAOT.md)
 
 The x64 figures were measured in the earlier benchmark repository. The original reports and logs are archived here. The EPYC JIT control used the same VM as Native AOT. [Xeon JIT](benchmarks/PublicFixtures/raw/7143b8d-xeon-jit.zip) · [EPYC Native AOT](benchmarks/PublicFixtures/raw/78f6da1-epyc-aot.zip) · [EPYC JIT control](benchmarks/PublicFixtures/raw/78f6da1-epyc-jit.zip)
 
