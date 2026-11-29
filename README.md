@@ -6,17 +6,55 @@
 [![Coverage](https://github.com/israellot/JsonSkim/actions/workflows/coverage.yml/badge.svg?branch=main)](https://github.com/israellot/JsonSkim/actions/workflows/coverage.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-JsonSkim generates fast JSON parsers for .NET 10 from the types you define at compile time. For a catalog import, a record with just the SKU and sale price is enough. `Deserialize<T>` reads those fields directly into your record and validates the entire document, including the reviews and images it skips.
+**One purpose. Maximum performance.**
 
-On a public Best Buy sample, JsonSkim decoded three fields from 78 products **5.29× as fast as source-generated System.Text.Json** on an Apple M3 Max and **4.92× as fast** on an Intel Xeon 6975P-C. The benchmark reused a result array and measured zero managed bytes allocated by JsonSkim per batch. [Measurements and workloads](benchmarks/PublicFixtures/README.md)
+JsonSkim does one thing. It deserializes JSON into C# objects. For known, trusted data shapes, it generates a parser at compile time that reads the fields in your model and validates everything it skips. With UTF-8 input and an unmanaged result type, that can take **zero managed heap allocations**.
 
-[Try the example](#read-your-first-product) · [Compare performance](#performance-on-utf-8-json) · [Stream an array](#process-an-array-from-a-stream) · [Explore the API](src/JsonSkim/README.md)
+Use JsonSkim alongside System.Text.Json or Newtonsoft.Json on performance-critical paths such as a catalog import or an event consumer. Keep your general-purpose JSON library for serialization, document editing, dynamic models, custom converters, and runtime polymorphism.
 
-## Read your first product
+## Performance
+
+- **Up to 6.13× the throughput of source-generated System.Text.Json** on the published .NET 10 suite, measured decoding the Best Buy catalog with Native AOT on an AMD EPYC 7763.
+- **0 bytes allocated per batch** in the warmed JIT runs of the Best Buy decode benchmark. Each batch reads 78 products into a reused array of value types.
+- **Full JSON validation** during deserialization, including structure, string escapes, and Unicode in ignored values.
+
+Each cell shows the System.Text.Json median time divided by the JsonSkim median for the same input and host. Higher is better.
+
+| Workload | JIT · M3 Max | JIT · Xeon 6975P-C | Native AOT · M3 Max | Native AOT · EPYC 7763 |
+| --- | ---: | ---: | ---: | ---: |
+| Best Buy · decode 78 products | 5.29× | 4.92× | 5.25× | 6.13× |
+| Best Buy · keep 51 by price, then sort | 4.84× | 4.82× | 5.38× | 6.04× |
+| GitHub · decode 30 events | 2.94× | 2.11× | 2.49× | 2.33× |
+| Update-center · build a dictionary of 654 plugins | 2.68× | 1.73× | 2.49× | 2.22× |
+| RequestKey · decode 1,024 requests | 5.01× | 3.73× | 4.67× | 5.19× |
+| RequestKey · keep 204 failures, then sort | 5.10× | 3.67× | 4.65× | 5.15× |
+
+### Compared with a hand-written reader
+
+Median time per complete document or batch on an Apple M3 Max with warmed JIT (.NET 10.0.3). Lower is better.
+
+| Decode workload | JsonSkim | Source-generated System.Text.Json | Hand-written `Utf8JsonReader` |
+| --- | ---: | ---: | ---: |
+| Best Buy | 160.8 µs | 850.9 µs | 321.6 µs |
+| GitHub events | 23.4 µs | 68.8 µs | 62.9 µs |
+| Update-center | 200.3 µs | 537.7 µs | 455.4 µs |
+| RequestKey | 545.3 µs | 2,731.7 µs | 2,640.3 µs |
+
+Best Buy reads three fields at fixed positions. The synthetic RequestKey workload varies the positions of its two fields. The other fixtures show the cost of allocating results, including an array of GitHub events and a dictionary of plugin names and versions.
+
+BenchmarkDotNet timed in-memory decoding across three process launches. Each implementation consumed the full input, and setup checked the results against an independent DOM read. The fixtures contain valid JSON. The .NET baselines use their default behavior for skipped strings. The x64 figures come from archived runs of the earlier benchmark repository. [Workloads, methodology, and provenance](benchmarks/PublicFixtures/README.md) · [JIT timings and allocations](benchmarks/PublicFixtures/results.csv) · [Native AOT results](benchmarks/PublicFixtures/NativeAOT.md)
+
+## Getting started
+
+Create a .NET 10 console app and install the package, which includes the source generator.
 
 ```sh
+dotnet new console -n Catalog -f net10.0
+cd Catalog
 dotnet add package JsonSkim
 ```
+
+Replace `Program.cs` with this example and run `dotnet run`.
 
 ```csharp
 using Catalog;
@@ -28,47 +66,37 @@ Console.WriteLine(product.Sku); // 4512
 internal readonly record struct Product(int Sku, decimal SalePrice);
 ```
 
-Declare a record with the fields you need. The generator discovers `Product` from the call to `Deserialize<Product>` and places the parser in the app’s root namespace, `Catalog`. Registration attributes are optional. Existing models can use `[DataContract]` and `[DataMember]` to select and rename fields or properties. [DataContract example](src/JsonSkim/README.md#datacontract-attributes)
+The call to `Deserialize<Product>` tells the generator to emit a parser in the app’s root namespace, `Catalog`. The parser reads the SKU and price directly into the record. It validates the reviews array without building a list or allocating review objects. The same model works with JIT and Native AOT.
 
-## Performance on UTF-8 JSON
+## Zero-allocation deserialization
 
-Speedup is the median time for source-generated System.Text.Json (STJ) divided by the JsonSkim median on the same host and runtime. For example, on the M3 Max with warmed JIT, decoding 78 Best Buy products took 160.8 µs with JsonSkim, 850.9 µs with STJ, and 321.6 µs with a hand-written `Utf8JsonReader`.
-
-| Workload | JIT · M3 Max | JIT · Xeon 6975P-C | Native AOT · M3 Max | Native AOT · EPYC 7763 |
-| --- | ---: | ---: | ---: | ---: |
-| Best Buy · decode 78 products | 5.29× | 4.92× | 5.25× | 6.13× |
-| Best Buy · keep 51 products by price, then sort | 4.84× | 4.82× | 5.38× | 6.04× |
-| GitHub · decode 30 events | 2.94× | 2.11× | 2.49× | 2.33× |
-| Update-center · build a dictionary of 654 plugins | 2.68× | 1.73× | 2.49× | 2.22× |
-| RequestKey · decode 1,024 requests | 5.01× | 3.73× | 4.67× | 5.19× |
-| RequestKey · keep 204 failures, then sort by elapsed time | 5.10× | 3.67× | 4.65× | 5.15× |
-
-Best Buy reads SKU, sale price, and the on-sale flag from fixed positions into a reusable result array. The synthetic RequestKey records vary the positions of the status and elapsed-time fields. GitHub events returns a fresh array, and update-center allocates a dictionary and its strings. [Workloads and fixture sources](benchmarks/PublicFixtures/README.md#workloads)
-
-
-Warmed JIT medians in microseconds, including the hand-written reader
-
-| Workload | M3 Max JsonSkim | M3 Max STJ | M3 Max hand-written | Xeon JsonSkim | Xeon STJ | Xeon hand-written |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Best Buy · decode 78 products | 160.8 | 850.9 | 321.6 | 215.8 | 1,062.3 | 310.2 |
-| Best Buy · keep 51 products by price, then sort | 161.3 | 781.5 | 331.6 | 217.9 | 1,050.3 | 312.9 |
-| GitHub · decode 30 events | 23.4 | 68.8 | 62.9 | 30.7 | 65.0 | 55.3 |
-| Update-center · build a dictionary of 654 plugins | 200.3 | 537.7 | 455.4 | 338.2 | 583.6 | 401.8 |
-| RequestKey · decode 1,024 requests | 545.3 | 2,731.7 | 2,640.3 | 819.5 | 3,055.6 | 2,945.4 |
-| RequestKey · keep 204 failures, then sort by elapsed time | 543.9 | 2,775.7 | 2,681.3 | 827.8 | 3,041.1 | 2,906.7 |
-
-
-
-BenchmarkDotNet measured median time per complete in-memory batch or document on .NET 10.0.3 across three process launches, after warmup. Startup and disk I/O were excluded. Each decoder consumed the full input. Setup checked every decoded value against an independent DOM read. The fixtures contain valid JSON. JsonSkim validates Unicode in skipped strings, while the .NET baselines use their default skip behavior. [Reproduction steps](benchmarks/PublicFixtures/README.md#reproduction) · [JIT timings and allocations](benchmarks/PublicFixtures/results.csv) · [Native AOT timings and allocations](benchmarks/PublicFixtures/NativeAOT.md)
-
-The x64 figures were measured in the earlier benchmark repository. The original reports and logs are archived here. The EPYC JIT control used the same VM as Native AOT. [Xeon JIT](benchmarks/PublicFixtures/raw/7143b8d-xeon-jit.zip) · [EPYC Native AOT](benchmarks/PublicFixtures/raw/78f6da1-epyc-aot.zip) · [EPYC JIT control](benchmarks/PublicFixtures/raw/78f6da1-epyc-jit.zip)
-
-## Process an array from a stream
-
-For a large top-level array, process one product at a time. Each yielded value owns its data, so you can keep selected products after the stream closes.
+For a service that records request status and latency, both values fit in a struct. This example can run without allocating on the managed heap once the parser is warm.
 
 ```csharp
-// In the Catalog app, with a stream containing a UTF-8 JSON array.
+using Catalog;
+
+var json = """{"Status":200,"ElapsedUs":145,"tags":["api","checkout"]}"""u8;
+var request = JsonSkimParser.Deserialize<RequestKey>(json);
+Console.WriteLine(request.ElapsedUs); // 145
+
+internal readonly record struct RequestKey(int Status, long ElapsedUs);
+```
+
+The UTF-8 literal supplies the input bytes directly. The parser returns two numbers by value and skips the tag strings without constructing them. The zero-allocation claim applies to the decode call. If you retain many results, you can write each struct into an existing array. Models that return strings, arrays, dictionaries, or class instances need storage for those results. [Per-workload allocation measurements](benchmarks/PublicFixtures/results.csv)
+
+## Input and streaming
+
+| To read | Call |
+| --- | --- |
+| One value from BOM-free UTF-8 bytes | `JsonSkimParser.Deserialize<Product>(utf8Bytes)` |
+| One value from a C# string or character span | `JsonSkimParser.Deserialize<Product>(jsonText)` |
+| A whole array from a UTF-8 stream | `JsonSkimParser.Deserialize<Product[]>(stream)` |
+| One element at a time from a streamed array | `JsonSkimParser.EnumerateArray<Product>(stream)` |
+
+Pass UTF-8 bytes when you already have them. Text input is transcoded to UTF-8. For a large top-level array, you can filter as you read and keep only the matching products.
+
+```csharp
+using var stream = File.OpenRead("products.json");
 foreach (var product in JsonSkimParser.EnumerateArray<Product>(stream))
 {
     if (product.SalePrice < 15m)
@@ -76,12 +104,52 @@ foreach (var product in JsonSkimParser.EnumerateArray<Product>(stream))
 }
 ```
 
-Stream reads are synchronous and leave the stream open. Finishing enumeration validates the closing bracket and trailing input. Breaking early leaves the suffix unchecked, and read-ahead can advance the stream past the last product you received. Use `Deserialize<Product[]>(stream)` when you want the complete array in memory.
+Stream reads are synchronous, support non-seekable streams, and leave the stream open. Each yielded value owns its data. Finishing enumeration validates the closing bracket and trailing input. Breaking early leaves the suffix unchecked, and read-ahead can move the stream past the last yielded item. [Runnable consumer sample](samples/JsonSkimConsumer/Program.cs)
 
-## Model and input compatibility
+## Models and mapping
 
-- Pass BOM-free UTF-8 bytes, a C# string, or a UTF-8 stream. `Deserialize<T>` validates ignored values too. Invalid JSON, an incompatible selected value, or a missing required property throws `JsonException`. The default nesting limit is 64.
-- Map nested models, arrays, lists, and string-keyed dictionaries. Records can bind through constructors. Names match case-sensitively, and the last duplicate wins. Use `[JsonPropertyName]` for wire names and `[JsonIgnore]` to omit a member.
-- Models that depend on custom converters, polymorphic type selection, string enum names, or collection interfaces fall outside the supported contract. The [API and model guide](src/JsonSkim/README.md) covers scalar types, constructor selection, required members, and registration for open generic callers.
+| Family | Supported targets |
+| --- | --- |
+| Models | Concrete classes, structs, and records, including nested models and constructor-bound members |
+| Collections | One-dimensional and jagged arrays, `List<T>`, `Dictionary<string, T>`, and supported concrete subclasses of those lists and dictionaries |
+| Numbers | Signed and unsigned 8- through 128-bit integers, `Half`, `float`, and `double`, plus `decimal` and numeric enums |
+| Other values | Strings, characters, booleans, `Guid`, date and time types, nullable value types, and `byte[]` from Base64 strings |
 
-The [package consumer sample](samples/JsonSkimConsumer/Program.cs) exercises all four parser entry points. Report bugs or request features in [GitHub Issues](https://github.com/israellot/JsonSkim/issues). See [how to build, test, and contribute](CONTRIBUTING.md) to work on a change. JsonSkim uses the [MIT license](LICENSE).
+Names are case-sensitive, and the last duplicate supplies the final value. Use `[JsonPropertyName]` to map a wire name, including on a positional record.
+
+```csharp
+using System.Text.Json.Serialization;
+
+internal readonly record struct CatalogEntry(
+    [property: JsonPropertyName("sku")] int Sku,
+    [property: JsonPropertyName("sale_price")] decimal SalePrice);
+```
+
+Use `[JsonIgnore]`, `[JsonInclude]`, `[JsonRequired]`, and `[JsonConstructor]` to control member and constructor binding. Existing models can also use `[DataContract]` and `[DataMember]`. Concrete parser calls discover their target types and nested members automatically. For an open generic caller, register each concrete root explicitly if the generator cannot discover it elsewhere in the project.
+
+```csharp
+using JsonSkim;
+
+[assembly: JsonSkimSerializable(typeof(CatalogEntry))]
+```
+
+Malformed JSON, a missing required member, or an incompatible selected value throws `JsonException`. The default nesting limit is 64. Unsupported model shapes produce generator diagnostics. The model guide covers constructor selection, required members, null handling, and parser naming. [API and model guide](src/JsonSkim/README.md) · [DataContract example](src/JsonSkim/README.md#datacontract-attributes)
+
+## Reproduce the benchmarks
+
+From the repository root, use the SDK pinned in `global.json`, Bash, and jq. Supply a fresh output directory for each run. Native AOT also requires the platform’s native build toolchain.
+
+```sh
+bash tools/benchmarks/run_public_fixtures.sh artifacts/public-fixtures/my-run
+bash tools/benchmarks/run_public_fixtures.sh artifacts/public-fixtures/my-aot-run nativeaot
+```
+
+The runner downloads pinned fixtures, verifies their SHA-256 hashes, checks decoder output, and saves the raw BenchmarkDotNet reports and logs. [Benchmark reproduction guide](benchmarks/PublicFixtures/README.md#reproduction)
+
+## Contributing
+
+For performance changes, include a reproducible measurement of the affected workload. The contribution guide covers building, testing, and submitting changes. [Contributing guide](CONTRIBUTING.md) · [Report an issue](https://github.com/israellot/JsonSkim/issues)
+
+## License
+
+JsonSkim uses the [MIT license](LICENSE).
