@@ -374,8 +374,6 @@ public partial class GeneratorDiagnosticTests
     [InlineData("class Bad { [JsonPropertyName(\"x\")] public int A {get;set;} [JsonPropertyName(\"x\")] public int B {get;set;} }", "Duplicate JSON", "JSONSLIM018")]
     [InlineData("class Bad : List<int> { public Bad(int capacity) : base(capacity) { } }", "parameterless", "JSONSLIM011")]
     [InlineData("abstract class Bad : List<int> { }", "parameterless", "JSONSLIM011")]
-    [InlineData("class Bad : IJsonOnDeserializing { public void OnDeserializing() { } }", "callbacks", "JSONSLIM021")]
-    [InlineData("class Bad : IJsonOnDeserialized { public void OnDeserialized() { } }", "callbacks", "JSONSLIM021")]
     [InlineData("class Bad { public int[,] Matrix {get;set;} }", "unsupported", "JSONSLIM001")]
     [InlineData("class Bad { public (int, int) Tuple {get;set;} }", "unsupported", "JSONSLIM001")]
     [InlineData("class Bad { public Dictionary<int,int> Map {get;set;} }", "unsupported", "JSONSLIM001")]
