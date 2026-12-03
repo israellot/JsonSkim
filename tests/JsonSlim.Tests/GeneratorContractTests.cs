@@ -19,6 +19,39 @@ public partial class GeneratorDiagnosticTests
     }
 
     [Fact]
+    public void RecursiveContractsInvokeInheritedCallbacksWithACustomParserName()
+    {
+        var consumer = CompileConsumer("""
+            using System.Collections.Generic;
+            using System.Text.Json.Serialization;
+            [assembly: JsonSlim.JsonSlimParserName("InvokeOnDeserializing")]
+
+            public class BaseNode : IJsonOnDeserializing
+            {
+                public int Total { get; protected set; }
+                void IJsonOnDeserializing.OnDeserializing() => Total = 1;
+            }
+            public class Node(int value) : BaseNode, IJsonOnDeserialized
+            {
+                public int Value { get; } = value;
+                public Dictionary<string, List<Node>> Children { get; set; } = new();
+                public void OnDeserialized()
+                {
+                    Total += Value;
+                    foreach (var group in Children.Values)
+                        foreach (var child in group) Total += child.Total;
+                }
+            }
+            public static class Consumer
+            {
+                public static int Read(string json) => InvokeOnDeserializing.Deserialize<Node>(json).Total;
+            }
+            """);
+        var read = consumer.GetMethod("Read")!.CreateDelegate<Func<string, int>>();
+        Assert.Equal(9, read("""{"Children":{"a":[{"Value":2},{"Value":3}]},"Value":1}"""));
+    }
+
+    [Fact]
     public void RegisteredScalarsDispatchToTheCorrectDecoderAcrossGroups()
     {
         (Type Type, string Json)[] values =
