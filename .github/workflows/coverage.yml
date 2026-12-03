@@ -33,10 +33,10 @@ jobs:
         run: |
           # A CI build records sources as /_/ paths. Coverlet cannot find those files
           # and skips both assemblies, so build this copy with local paths.
-          dotnet build tests/JsonSkim.Tests -c Release -p:ContinuousIntegrationBuild=false
-          "$RUNNER_TEMP/tools/coverlet" tests/JsonSkim.Tests/bin/Release/net10.0/JsonSkim.Tests.dll \
-            --target dotnet --targetargs 'test tests/JsonSkim.Tests -c Release --no-build' \
-            --include '[JsonSkim]*' --include '[JsonSkim.Generator]*' \
+          dotnet build tests/JsonSlim.Tests -c Release -p:ContinuousIntegrationBuild=false
+          "$RUNNER_TEMP/tools/coverlet" tests/JsonSlim.Tests/bin/Release/net10.0/JsonSlim.Tests.dll \
+            --target dotnet --targetargs 'test tests/JsonSlim.Tests -c Release --no-build' \
+            --include '[JsonSlim]*' --include '[JsonSlim.Generator]*' \
             --format opencover --output artifacts/coverage/results.xml
       - name: Use repository-relative source paths on both runners
         shell: python
@@ -83,7 +83,7 @@ jobs:
       - name: Require 95% line and branch coverage in each shipping assembly
         run: |
           jq -e '.coverage.assemblies |
-            (map(.name) | sort) == ["JsonSkim", "JsonSkim.Generator"] and
+            (map(.name) | sort) == ["JsonSlim", "JsonSlim.Generator"] and
             all(.[]; .coverablelines > 0 and .totalbranches > 0 and
               100 * .coveredlines >= 95 * .coverablelines and
               100 * .coveredbranches >= 95 * .totalbranches)' artifacts/coverage-report/Summary.json

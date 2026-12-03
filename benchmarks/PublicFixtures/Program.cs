@@ -2,7 +2,7 @@ using BenchmarkDotNet.Running;
 using PublicFixtureStudy;
 
 // Resolve the input directory before BenchmarkDotNet starts its child processes.
-const string variable = "JSONSKIM_FIXTURE_DIR";
+const string variable = "JSONSLIM_FIXTURE_DIR";
 Environment.SetEnvironmentVariable(variable, Path.GetFullPath(
     Environment.GetEnvironmentVariable(variable) ?? "artifacts/public-fixtures/input"));
 if (args is ["--prepare"])

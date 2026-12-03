@@ -45,9 +45,9 @@ The narrower training mix helped update-center but regressed both held-out ARM64
 
 ## Release integration
 
-`JsonSkimPackageProfile` is a **pack-time** property. A release maintainer selects a profile that matches the release's reader IL. The packaged target then enables it automatically at Native AOT publish time. An application can set `JsonSkimUsePgoProfile=false` to opt out. With an ordinary pack and no selected MIBC, the output package contains neither asset. A clean console consumer passed under JIT, under an ordinary Native AOT publish using the broad package profile, and in MSBuild item checks for the opt-out and JIT cases. The benchmark also checked the disabled state in real native compiler invocations. The candidate package `1.0.0-pgo.candidate` has the exact runtime DLL, analyzer DLL, MIBC and target from the tested four-fixture package.
+`JsonSlimPackageProfile` is a **pack-time** property. A release maintainer selects a profile that matches the release's reader IL. The packaged target then enables it automatically at Native AOT publish time. An application can set `JsonSlimUsePgoProfile=false` to opt out. With an ordinary pack and no selected MIBC, the output package contains neither asset. A clean console consumer passed under JIT, under an ordinary Native AOT publish using the broad package profile, and in MSBuild item checks for the opt-out and JIT cases. The benchmark also checked the disabled state in real native compiler invocations. The candidate package `1.0.0-pgo.candidate` has the exact runtime DLL, analyzer DLL, MIBC and target from the tested four-fixture package.
 
-The throughput claims above apply to revision `ca62946` on .NET 10.0.3. The current development checkout changed the reader IL and moved to a newer SDK during this study. Regenerate and validate a release profile when updating that code or compiler. The package integration was also smoke-packed with the reorganized project and SDK 10.0.404. [NuGet project](../../../src/JsonSkim/JsonSkim.csproj) · [Consumer build target](../../../src/JsonSkim/buildTransitive/JsonSkim.targets)
+The throughput claims above apply to revision `ca62946` on .NET 10.0.3. The current development checkout changed the reader IL and moved to a newer SDK during this study. Regenerate and validate a release profile when updating that code or compiler. The package integration was also smoke-packed with the reorganized project and SDK 10.0.404. [NuGet project](../../../src/JsonSlim/JsonSlim.csproj) · [Consumer build target](../../../src/JsonSlim/buildTransitive/JsonSlim.targets)
 
 ## Package and training
 
@@ -70,10 +70,10 @@ Use the experimental .NET 10 dotnet-pgo tool to regenerate a profile after reade
 ```sh
 DOTNET_PGO_DLL=/absolute/path/to/dotnet-pgo.dll \
   bash tools/benchmarks/LibraryPgo/train.sh artifacts/new-library-profile four-fixtures
-dotnet pack src/JsonSkim/JsonSkim.csproj -c Release -p:PackageVersion=1.0.0-pgo.candidate \
-  -p:JsonSkimPackageProfile="$PWD/tools/benchmarks/LibraryPgo/package/four-fixtures.mibc" -o artifacts/pgo-feed
+dotnet pack src/JsonSlim/JsonSlim.csproj -c Release -p:PackageVersion=1.0.0-pgo.candidate \
+  -p:JsonSlimPackageProfile="$PWD/artifacts/new-library-profile/JsonSlim.mibc" -o artifacts/pgo-feed
 bash tools/benchmarks/LibraryPgo/run.sh \
-  artifacts/pgo-feed/JsonSkim.1.0.0-pgo.candidate.nupkg artifacts/pgo-comparison
+  artifacts/pgo-feed/JsonSlim.1.0.0-pgo.candidate.nupkg artifacts/pgo-comparison
 ```
 
-Pass `catalog-products` for the narrower mix. To benchmark freshly trained counters, supply the new training directory’s MIBC instead of the checked-in file in the pack command. Use the checked-in compressed profiles to reproduce the tested inputs. Fresh traces can produce different counters. Feed the identical package to both hosts. The runner retains native worker logs, compiler response files, package and profile digests, BenchmarkDotNet JSON, and allocation measurements. [Runner](../../../tools/benchmarks/LibraryPgo/run.sh) · [Pinned dotnet-pgo tool used in this study](https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet10-transport/nuget/v3/flat2/dotnet-pgo/10.0.3-servicing.26075.103/dotnet-pgo.10.0.3-servicing.26075.103.nupkg)
+Pass `catalog-products` for the narrower mix. The checked-in profiles reference the historical JsonSkim assembly. Use them with the measured revision. For JsonSlim, pack the newly trained profile as shown above. Fresh traces can produce different counters. Feed the identical package to both hosts. The runner retains native worker logs, compiler response files, package and profile digests, BenchmarkDotNet JSON, and allocation measurements. [Runner](../../../tools/benchmarks/LibraryPgo/run.sh) · [Pinned dotnet-pgo tool used in this study](https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet10-transport/nuget/v3/flat2/dotnet-pgo/10.0.3-servicing.26075.103/dotnet-pgo.10.0.3-servicing.26075.103.nupkg)

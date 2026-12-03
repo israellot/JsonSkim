@@ -7,7 +7,7 @@ switch (args)
         var catalog = new UpdateCenterBenchmarks();
         catalog.Setup();
         for (int i = 0; i < 12_000; i++)
-            checksum += catalog.JsonSkim()!.Plugins!.Count;
+            checksum += catalog.JsonSlim()!.Plugins!.Count;
         break;
     case ["unrelated"]:
         var products = new BestBuyBenchmarks();
@@ -15,7 +15,7 @@ switch (args)
         var events = new GitHubEventsBenchmarks();
         events.Setup();
         for (int i = 0; i < 12_000; i++)
-            checksum += products.JsonSkim() + events.JsonSkim()!.Length;
+            checksum += products.JsonSlim() + events.JsonSlim()!.Length;
         break;
     default:
         throw new ArgumentException("Specify catalog or unrelated (Best Buy and GitHub events).");

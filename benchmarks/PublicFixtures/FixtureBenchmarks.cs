@@ -37,7 +37,7 @@ public class BestBuyBenchmarks
         foreach (var workload in Enum.GetValues<Workload>())
         {
             var target = workload == Workload.Decode ? expected : expectedSorted;
-            Verify<Skim>(workload, target);
+            Verify<Slim>(workload, target);
             Verify<Framework>(workload, target);
             Verify<Manual>(workload, target);
         }
@@ -53,7 +53,7 @@ public class BestBuyBenchmarks
     }
 
     private interface IDecoder { static abstract ProductKey Decode(ReadOnlySpan<byte> input); }
-    private struct Skim : IDecoder { public static ProductKey Decode(ReadOnlySpan<byte> input) => JsonSkimParser.Deserialize<ProductKey>(input); }
+    private struct Slim : IDecoder { public static ProductKey Decode(ReadOnlySpan<byte> input) => JsonSlimParser.Deserialize<ProductKey>(input); }
     private struct Framework : IDecoder { public static ProductKey Decode(ReadOnlySpan<byte> input) => JsonSerializer.Deserialize(input, FrameworkContext.Default.ProductKey); }
     private struct Manual : IDecoder { public static ProductKey Decode(ReadOnlySpan<byte> input) => ManualDecoder.Product(input); }
 
@@ -78,7 +78,7 @@ public class BestBuyBenchmarks
         return count;
     }
 
-    [Benchmark] public int JsonSkim() => Run<Skim>(Task);
+    [Benchmark] public int JsonSlim() => Run<Slim>(Task);
     [Benchmark(Baseline = true)] public int SystemTextJson() => Run<Framework>(Task);
     [Benchmark] public int Utf8Reader() => Run<Manual>(Task);
 }
@@ -95,13 +95,13 @@ public class GitHubEventsBenchmarks
         using var doc = JsonDocument.Parse(json);
         var expected = doc.RootElement.EnumerateArray().Select(e => new EventKey(e.GetProperty("type").GetString(),
             new(e.GetProperty("repo").GetProperty("name").GetString()), e.GetProperty("created_at").GetDateTimeOffset())).ToArray();
-        foreach (var result in new[] { JsonSkim(), SystemTextJson(), Utf8Reader() })
+        foreach (var result in new[] { JsonSlim(), SystemTextJson(), Utf8Reader() })
             if (expected.Length != 30 || result == null || !expected.AsSpan().SequenceEqual(result) ||
                 !result.Zip(expected).All(pair => pair.First.CreatedAt.EqualsExact(pair.Second.CreatedAt)))
                 throw new InvalidDataException("GitHub event projection mismatch.");
     }
 
-    [Benchmark] public EventKey[]? JsonSkim() => JsonSkimParser.Deserialize<EventKey[]>(json);
+    [Benchmark] public EventKey[]? JsonSlim() => JsonSlimParser.Deserialize<EventKey[]>(json);
     [Benchmark(Baseline = true)] public EventKey[]? SystemTextJson() => JsonSerializer.Deserialize(json, FrameworkContext.Default.EventKeyArray);
     [Benchmark] public EventKey[]? Utf8Reader() => ManualDecoder.Events(json);
 }
@@ -118,13 +118,13 @@ public class UpdateCenterBenchmarks
         using var doc = JsonDocument.Parse(json);
         var expected = doc.RootElement.GetProperty("plugins").EnumerateObject().ToDictionary(p => p.Name,
             p => new PluginVersion(p.Value.GetProperty("version").GetString(), p.Value.GetProperty("requiredCore").GetString()));
-        foreach (var result in new[] { JsonSkim(), SystemTextJson(), Utf8Reader() })
+        foreach (var result in new[] { JsonSlim(), SystemTextJson(), Utf8Reader() })
             if (expected.Count != 654 || result?.Plugins is not { } plugins || plugins.Count != expected.Count ||
                 !expected.All(p => plugins.TryGetValue(p.Key, out var value) && value == p.Value))
                 throw new InvalidDataException("Update-center plugin projection mismatch.");
     }
 
-    [Benchmark] public UpdateCatalog? JsonSkim() => JsonSkimParser.Deserialize<UpdateCatalog>(json);
+    [Benchmark] public UpdateCatalog? JsonSlim() => JsonSlimParser.Deserialize<UpdateCatalog>(json);
     [Benchmark(Baseline = true)] public UpdateCatalog? SystemTextJson() => JsonSerializer.Deserialize(json, FrameworkContext.Default.UpdateCatalog);
     [Benchmark] public UpdateCatalog? Utf8Reader() => ManualDecoder.Catalog(json);
 }

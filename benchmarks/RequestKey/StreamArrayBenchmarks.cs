@@ -26,8 +26,8 @@ public class StreamArrayBenchmarks
         }
         array.WriteByte((byte)']');
         input = new ChunkedStream(array.ToArray(), ReadSize);
-        if (!JsonSkimParser.EnumerateArray<RequestKey>(input).SequenceEqual(corpus.Keys))
-            throw new InvalidOperationException("JsonSkim stream projection disagrees with the seeded request keys.");
+        if (!JsonSlimParser.EnumerateArray<RequestKey>(input).SequenceEqual(corpus.Keys))
+            throw new InvalidOperationException("JsonSlim stream projection disagrees with the seeded request keys.");
 
         input.Position = 0;
         int index = 0;
@@ -48,7 +48,7 @@ public class StreamArrayBenchmarks
     {
         input.Position = 0;
         long checksum = 0;
-        foreach (var key in JsonSkimParser.EnumerateArray<RequestKey>(input))
+        foreach (var key in JsonSlimParser.EnumerateArray<RequestKey>(input))
             checksum += key.Status + key.ElapsedUs;
         return checksum;
     }

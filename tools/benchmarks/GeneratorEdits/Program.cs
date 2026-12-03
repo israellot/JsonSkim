@@ -1,23 +1,23 @@
 using System.Diagnostics;
-using JsonSkim.Generator;
+using JsonSlim.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
 const int warmups = 4;
 const int samples = 16;
 var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-    .Append(typeof(JsonSkim.JsonSkimSerializableAttribute).Assembly.Location).Distinct()
+    .Append(typeof(JsonSlim.JsonSlimSerializableAttribute).Assembly.Location).Distinct()
     .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
 foreach (string workload in new[] { "Unrelated body", "Unrelated body (calls)", "One root", "Shared model" })
 {
     bool useCalls = workload == "Unrelated body (calls)";
-    string marker = useCalls ? "" : "[JsonSkimSerializable]";
-    var models = CSharpSyntaxTree.ParseText("using JsonSkim;\n" + string.Join("\n",
+    string marker = useCalls ? "" : "[JsonSlimSerializable]";
+    var models = CSharpSyntaxTree.ParseText("using JsonSlim;\n" + string.Join("\n",
         Enumerable.Range(1, 127).Select(i => $"{marker} internal record Row{i}(int Id, Detail Value);")) +
         (useCalls ? " class Consumer {" + string.Join("\n", Enumerable.Range(0, 128).Select(i =>
-            $"static Row{i} Read{i}(string json) => JsonSkimParser.Deserialize<Row{i}>(json);")) + "}" : ""));
+            $"static Row{i} Read{i}(string json) => JsonSlimParser.Deserialize<Row{i}>(json);")) + "}" : ""));
     SyntaxTree Edit(int i) => CSharpSyntaxTree.ParseText($$"""
-        using JsonSkim;
+        using JsonSlim;
         {{marker}} internal record Row0(int Id{{(workload == "One root" ? i : 0)}}, Detail Value);
         internal record Detail(string Name{{(workload == "Shared model" ? i : 0)}});
         class Logic { int Value() => {{i}}; }
@@ -26,7 +26,7 @@ foreach (string workload in new[] { "Unrelated body", "Unrelated body (calls)", 
     var compilation = CSharpCompilation.Create("Consumer", [models, edited], references,
         new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
     int bindings = 0;
-    GeneratorDriver driver = CSharpGeneratorDriver.Create([new JsonSkimGenerator(_ => bindings++).AsSourceGenerator()],
+    GeneratorDriver driver = CSharpGeneratorDriver.Create([new JsonSlimGenerator(_ => bindings++).AsSourceGenerator()],
         driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
     driver = driver.RunGenerators(compilation);
     var elapsed = new List<double>();

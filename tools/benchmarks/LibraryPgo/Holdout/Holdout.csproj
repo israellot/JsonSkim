@@ -9,6 +9,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
-    <PackageReference Include="JsonSkim" Version="[$(StudyPackageVersion)]" />
+    <PackageReference Include="JsonSlim" Version="[$(StudyPackageVersion)]" />
   </ItemGroup>
 </Project>

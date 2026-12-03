@@ -15,4 +15,4 @@ For a suspected vulnerability, use the private contact in [the security policy](
 
 ### Environment
 
-<!-- JsonSkim version or commit, dotnet --info, operating system, and architecture. -->
+<!-- JsonSlim version or commit, dotnet --info, operating system, and architecture. -->

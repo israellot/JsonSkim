@@ -25,7 +25,7 @@ static void Analyze(string converted, string input)
     var jit = new List<object>();
     events.Clr.MethodLoadVerbose += e =>
     {
-        if (!e.MethodNamespace.StartsWith("JsonSkim.") && !e.MethodNamespace.StartsWith("PublicFixtureStudy.") &&
+        if (!e.MethodNamespace.StartsWith("JsonSlim.") && !e.MethodNamespace.StartsWith("PublicFixtureStudy.") &&
             !e.MethodNamespace.StartsWith("System.Text.Json.") && !e.MethodNamespace.Contains("SortHelper")) return;
         jit.Add(new { ms = e.TimeStampRelativeMSec, type = e.MethodNamespace, name = e.MethodName,
             tier = e.OptimizationTier.ToString(), codeBytes = e.MethodSize });

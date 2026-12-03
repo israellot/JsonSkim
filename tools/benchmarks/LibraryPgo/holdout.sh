@@ -23,7 +23,7 @@ cd "$work"
 printf '{"sdk":{"version":"%s","rollForward":"disable"}}\n' "$sdk" > global.json
 dotnet --info > "$dest/toolchain.txt"
 cat > NuGet.Config <<'XML'
-<configuration><packageSources><clear/><add key="local" value="feed"/><add key="public" value="https://api.nuget.org/v3/index.json"/></packageSources><packageSourceMapping><packageSource key="local"><package pattern="JsonSkim"/></packageSource><packageSource key="public"><package pattern="*"/></packageSource></packageSourceMapping></configuration>
+<configuration><packageSources><clear/><add key="local" value="feed"/><add key="public" value="https://api.nuget.org/v3/index.json"/></packageSources><packageSourceMapping><packageSource key="local"><package pattern="JsonSlim"/></packageSource><packageSource key="public"><package pattern="*"/></packageSource></packageSourceMapping></configuration>
 XML
 for f in canada twitter; do
     curl --retry 3 -fsSL "https://raw.githubusercontent.com/simdjson/simdjson-data/351949906abde446f0314bf79606fb5d884f5be7/jsonexamples/$f.json" -o "$f.json"
@@ -35,15 +35,15 @@ case "$(uname -m)" in
 esac
 # Use the same two native binaries across the counterbalanced launches.
 for mode in off on; do
-    unset JsonSkimUsePgoProfile
-    if [[ $mode == off ]]; then export JsonSkimUsePgoProfile=false; fi
+    unset JsonSlimUsePgoProfile
+    if [[ $mode == off ]]; then export JsonSlimUsePgoProfile=false; fi
     dir="$dest/$mode"
     mkdir "$dir"
     dotnet publish -c Release -p:ArtifactsPath="$work/build-$mode" -o "$work/native-$mode" -p:NuGetAudit=false > "$dir/publish.log" 2>&1
     rsp=$(find "$work/build-$mode" -name '*.ilc.rsp' | head -1)
     cp "$rsp" "$dir/compiler.rsp"
     grep -i -- '^--mibc:' "$rsp" > "$dir/compiler-profiles.txt" || true
-    matches=$(grep -Fxc -- "--mibc:$NUGET_PACKAGES/jsonskim/$StudyPackageVersion/buildTransitive/net10.0/JsonSkim.mibc" "$rsp" || true)
+    matches=$(grep -Fxc -- "--mibc:$NUGET_PACKAGES/jsonslim/$StudyPackageVersion/buildTransitive/net10.0/JsonSlim.mibc" "$rsp" || true)
     case "$mode:$matches" in on:1|off:0) ;; *) exit 1 ;; esac
 done
 for i in 0 1 2 3; do

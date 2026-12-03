@@ -16,7 +16,7 @@ if (args is ["--check-references", var file])
     foreach (var handle in metadata.AssemblyReferences)
     {
         string name = metadata.GetString(metadata.GetAssemblyReference(handle).Name);
-        if (name != "JsonSkim" && !name.StartsWith("System.", StringComparison.Ordinal))
+        if (name != "JsonSlim" && !name.StartsWith("System.", StringComparison.Ordinal))
             throw new InvalidDataException($"Unexpected assembly reference in package profile: {name}");
         Console.WriteLine(name);
     }
@@ -34,7 +34,7 @@ long checksum = 0;
 if (args[0] == "catalog-products")
 {
     for (int i = 0; i < 12_000; i++)
-        checksum += products.JsonSkim() + catalog.JsonSkim()!.Plugins!.Count;
+        checksum += products.JsonSlim() + catalog.JsonSlim()!.Plugins!.Count;
 }
 else
 {
@@ -45,10 +45,10 @@ else
     // Roughly 2.5 MB per fixture per pass, keeping the small event file represented.
     for (int pass = 0; pass < 1_200; pass++)
     {
-        for (int i = 0; i < 7; i++) checksum += products.JsonSkim();
-        for (int i = 0; i < 5; i++) checksum += catalog.JsonSkim()!.Plugins!.Count;
-        for (int i = 0; i < 40; i++) checksum += events.JsonSkim()!.Length;
-        checksum += requests.JsonSkim();
+        for (int i = 0; i < 7; i++) checksum += products.JsonSlim();
+        for (int i = 0; i < 5; i++) checksum += catalog.JsonSlim()!.Plugins!.Count;
+        for (int i = 0; i < 40; i++) checksum += events.JsonSlim()!.Length;
+        checksum += requests.JsonSlim();
     }
 }
 Console.WriteLine(checksum);

@@ -1,14 +1,14 @@
 using System.Collections;
 using System.Text.Json;
-using JsonSkim;
-using JsonSkimConformance;
+using JsonSlim;
+using JsonSlimConformance;
 
-[assembly: JsonSkimSerializable(typeof(string))]
-[assembly: JsonSkimSerializable(typeof(bool))]
-[assembly: JsonSkimSerializable(typeof(double))]
-[assembly: JsonSkimSerializable(typeof(string[]))]
-[assembly: JsonSkimSerializable(typeof(bool?[]))]
-[assembly: JsonSkimSerializable(typeof(double?[]))]
+[assembly: JsonSlimSerializable(typeof(string))]
+[assembly: JsonSlimSerializable(typeof(bool))]
+[assembly: JsonSlimSerializable(typeof(double))]
+[assembly: JsonSlimSerializable(typeof(string[]))]
+[assembly: JsonSlimSerializable(typeof(bool?[]))]
+[assembly: JsonSlimSerializable(typeof(double?[]))]
 
 internal static class SelectedRoots
 {
@@ -48,14 +48,14 @@ internal static class SelectedRoots
         var expected = JsonSerializer.Deserialize<T>(json);
         using var stream = new ShortReadStream(json);
         var equality = StructuralComparisons.StructuralEqualityComparer;
-        if (!equality.Equals(expected, JsonSkimParser.Deserialize<T>(json)) ||
-            !equality.Equals(expected, JsonSkimParser.Deserialize<T>(stream)))
+        if (!equality.Equals(expected, JsonSlimParser.Deserialize<T>(json)) ||
+            !equality.Equals(expected, JsonSlimParser.Deserialize<T>(stream)))
             throw new InvalidDataException($"Selected root {typeof(T)} disagrees with the reference reader on {file}.");
 
         byte[] trailing = [.. json, .. " null"u8];
-        RejectTrailing(() => JsonSkimParser.Deserialize<T>(trailing));
+        RejectTrailing(() => JsonSlimParser.Deserialize<T>(trailing));
         using var trailingStream = new ShortReadStream(trailing);
-        RejectTrailing(() => JsonSkimParser.Deserialize<T>(trailingStream));
+        RejectTrailing(() => JsonSlimParser.Deserialize<T>(trailingStream));
 
         void RejectTrailing(Action decode)
         {

@@ -14,7 +14,7 @@ internal sealed record Fixture(string Name, string Url, string Hash)
         "e7b6a037bfdb5abdf122fa3445ddfacea78522a23df31c4799884c4ebf4c01fa");
     internal static readonly Fixture[] All = [BestBuy, GitHub, UpdateCenter];
 
-    private string FilePath => Path.Combine(Environment.GetEnvironmentVariable("JSONSKIM_FIXTURE_DIR")!, Name);
+    private string FilePath => Path.Combine(Environment.GetEnvironmentVariable("JSONSLIM_FIXTURE_DIR")!, Name);
     private bool Matches(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes)) == Hash;
 
     internal async Task Prepare(HttpClient client)
