@@ -157,7 +157,7 @@ public sealed partial class JsonSlimGenerator
             foreach (string local in model.ParameterLocals) Line(local);
 
             bool hasSetters = members.Any(member => member.Parameter == null);
-            bool replaySetters = !streaming && hasSetters && typesWithStartingCallbacks.Contains(model.Type);
+            bool replaySetters = !streaming && hasSetters && typesWithCallbacks.Contains(model.Type);
             if (replaySetters)
                 Line("var objectStart = reader;");
             else if (hasSetters)

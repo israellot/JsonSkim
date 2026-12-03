@@ -122,9 +122,9 @@ public class DeserializationCallbackTests
         public void OnDeserializing() => throw new InvalidOperationException("start");
     }
 
-    public sealed record RequiredParent([property: JsonRequired] int Id)
+    public sealed record RequiredParent<T>([property: JsonRequired] int Id)
     {
-        public List<ThrowOnStart>? Children { get; set; }
+        public List<T>? Children { get; set; }
     }
 
     [Fact]
@@ -133,12 +133,20 @@ public class DeserializationCallbackTests
         const string json = """{"Children":[{}]}""";
         Assert.Null(JsonSlimParser.Deserialize<ThrowOnStart>("null"));
         Assert.Throws<InvalidOperationException>(() => JsonSlimParser.Deserialize<ThrowOnStart>("{}"));
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<RequiredParent>(json));
-        Assert.Throws<JsonException>(() => JsonSlimParser.Deserialize<RequiredParent>(json));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<RequiredParent<ThrowOnStart>>(json));
+        Assert.Throws<JsonException>(() => JsonSlimParser.Deserialize<RequiredParent<ThrowOnStart>>(json));
         using var frameworkStream = new MemoryStream(Encoding.UTF8.GetBytes(json));
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
-        Assert.Throws<InvalidOperationException>(() => JsonSerializer.Deserialize<RequiredParent>(frameworkStream));
-        Assert.Throws<InvalidOperationException>(() => JsonSlimParser.Deserialize<RequiredParent>(stream));
+        Assert.Throws<InvalidOperationException>(() => JsonSerializer.Deserialize<RequiredParent<ThrowOnStart>>(frameworkStream));
+        Assert.Throws<InvalidOperationException>(() => JsonSlimParser.Deserialize<RequiredParent<ThrowOnStart>>(stream));
+    }
+
+    [Fact]
+    public void MissingConstructorInputPrecedesChildWithOnlyAnAfterCallbackOnSpan()
+    {
+        var json = """{"Children":[{"Id":1}]}"""u8.ToArray();
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<RequiredParent<RequiredRow>>(json));
+        Assert.Throws<JsonException>(() => JsonSlimParser.Deserialize<RequiredParent<RequiredRow>>(json));
     }
 
     public sealed class RequiredRow : IJsonOnDeserialized

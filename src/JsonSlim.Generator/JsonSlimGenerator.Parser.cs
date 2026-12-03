@@ -320,19 +320,19 @@ public sealed partial class JsonSlimGenerator
     private sealed partial class Emitter
     {
         // The span converter defers decoding setter values until after construction. Use that
-        // ordering wherever a model or one of its children has an observable starting callback.
-        private readonly HashSet<string> typesWithStartingCallbacks = new(StringComparer.Ordinal);
+        // ordering wherever a model or one of its children has a deserialization callback.
+        private readonly HashSet<string> typesWithCallbacks = new(StringComparer.Ordinal);
 
-        private void FindTypesWithStartingCallbacks(PlanList<Reader> readers)
+        private void FindTypesWithCallbacks(PlanList<Reader> readers)
         {
-            var pending = new Stack<string>(readers.Where(r => r.HasOnDeserializing).Select(r => r.Type));
+            var pending = new Stack<string>(readers.Where(r => r.HasOnDeserializing || r.HasOnDeserialized).Select(r => r.Type));
             if (pending.Count == 0) return;
             var parents = readers.SelectMany(reader => Children(reader), (parent, child) => (parent.Type, child.ReaderType))
                 .Where(edge => edge.ReaderType != null).ToLookup(edge => edge.ReaderType!, edge => edge.Type);
             while (pending.Count > 0)
             {
                 string type = pending.Pop();
-                if (typesWithStartingCallbacks.Add(type))
+                if (typesWithCallbacks.Add(type))
                     foreach (string parent in parents[type]) pending.Push(parent);
             }
 
@@ -351,7 +351,7 @@ public sealed partial class JsonSlimGenerator
             Line("#nullable enable annotations");
             Line("#nullable disable warnings");
             Open(plan.Header);
-            FindTypesWithStartingCallbacks(plan.Readers);
+            FindTypesWithCallbacks(plan.Readers);
             for (int i = 0; i < plan.Readers.Count; i++) readerIds.Add(plan.Readers[i].Type, i);
             foreach (var entry in EntryPoints) EmitDispatch(plan.Roots, entry);
             Line($"private static global::System.NotSupportedException {PrivateName("Unsupported")}<T>() => " +
@@ -369,7 +369,7 @@ public sealed partial class JsonSlimGenerator
             }
             EmitReaders(plan.Readers);
             EmitAccessors();
-            if (typesWithStartingCallbacks.Count != 0)
+            if (plan.Readers.Any(reader => reader.HasOnDeserializing))
                 Line($"private static void {PrivateName("InvokeOnDeserializing")}<T>(ref T value) " +
                     "where T : global::System.Text.Json.Serialization.IJsonOnDeserializing => value.OnDeserializing();");
             if (plan.Readers.Any(reader => reader.HasOnDeserialized))
