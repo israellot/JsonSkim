@@ -9,6 +9,8 @@
 </p>
 
 <p align="center">
+  <a href="https://www.nuget.org/packages/JsonSlim"><img src="https://img.shields.io/nuget/v/JsonSlim" alt="NuGet version"></a>
+  <a href="https://www.nuget.org/packages/JsonSlim"><img src="https://img.shields.io/nuget/dt/JsonSlim" alt="NuGet downloads"></a>
   <a href="https://github.com/israellot/JsonSlim/actions/workflows/ci.yml"><img src="https://github.com/israellot/JsonSlim/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://github.com/israellot/JsonSlim/actions/workflows/coverage.yml"><img src="https://github.com/israellot/JsonSlim/actions/workflows/coverage.yml/badge.svg?branch=main" alt="Coverage"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
