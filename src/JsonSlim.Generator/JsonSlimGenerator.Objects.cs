@@ -11,9 +11,6 @@ public sealed partial class JsonSlimGenerator
     {
         private ObjectReader BindObject(INamedTypeSymbol type)
         {
-            if (type.AllInterfaces.Any(i => framework.Matches(i, "IJsonOnDeserializing") || framework.Matches(i, "IJsonOnDeserialized")))
-                throw new ContractException(type, Rules.UnsupportedCallback, type);
-
             var constructor = SelectConstructor(type);
             var members = BindMembers(type, constructor);
             var locals = new PlanList<string>(constructor.Parameters.Select(p =>
@@ -117,17 +114,22 @@ public sealed partial class JsonSlimGenerator
             if (model.ParameterLocals.Count == 0)
             {
                 Line($"var result = {Resolve(model.Constructor)};");
-                EmitCheckedMemberLoop(members, member => Line(Write(member.Setter!, Read(member.Read))));
+                EmitOnDeserializing(model);
+                EmitTrackedMemberLoop(members, member => Line(Write(member.Setter!, Read(member.Read))));
+                // System.Text.Json invokes this callback before checking required properties on an existing instance.
+                EmitOnDeserialized(model);
+                EmitRequiredChecks(members);
             }
             else
             {
                 EmitConstructorBoundObject(model);
+                EmitOnDeserialized(model);
             }
             Line("return result;");
             if (members.Count >= IndexedDispatchThreshold) EmitMatcher(members.Select(m => m.Name));
         }
 
-        private void EmitCheckedMemberLoop(PlanList<BoundMember> members, Action<BoundMember> read)
+        private void EmitTrackedMemberLoop(PlanList<BoundMember> members, Action<BoundMember> read)
         {
             for (int i = 0; i < members.Count; i++)
                 if (members[i].Required) Line($"bool seen{i} = false;");
@@ -137,7 +139,10 @@ public sealed partial class JsonSlimGenerator
                 if (member.Required) Line($"seen{index} = true;");
                 read(member);
             });
+        }
 
+        private void EmitRequiredChecks(PlanList<BoundMember> members)
+        {
             for (int i = 0; i < members.Count; i++)
             {
                 if (!members[i].Required) continue;
@@ -152,13 +157,18 @@ public sealed partial class JsonSlimGenerator
             foreach (string local in model.ParameterLocals) Line(local);
 
             bool hasSetters = members.Any(member => member.Parameter == null);
-            if (hasSetters)
+            bool replaySetters = !streaming && hasSetters && typesWithCallbacks.Contains(model.Type);
+            if (replaySetters)
+                Line("var objectStart = reader;");
+            else if (hasSetters)
                 Line($"global::System.Collections.Generic.List<{PrivateName("ApplySetter")}<{model.Type}>>? pending = null;");
 
-            EmitCheckedMemberLoop(members, member =>
+            EmitTrackedMemberLoop(members, member =>
             {
                 if (member.Parameter is { } parameter)
                     Line($"arg{parameter} = {Read(member.Read)};");
+                else if (replaySetters)
+                    Line("reader.SkipValue();");
                 else
                 {
                     Line($"var value = {Read(member.Read)};");
@@ -167,8 +177,16 @@ public sealed partial class JsonSlimGenerator
                     Close(");");
                 }
             });
+            EmitRequiredChecks(members);
             Line($"var result = {Resolve(model.Constructor)};");
-            if (hasSetters)
+            EmitOnDeserializing(model);
+            if (replaySetters)
+            {
+                Line("reader = objectStart;");
+                EmitMemberLoop(members, (member, _) =>
+                    Line(member.Setter is { } setter ? Write(setter, Read(member.Read)) : "reader.SkipValue();"));
+            }
+            else if (hasSetters)
                 Line("if (pending != null) foreach (var apply in pending) apply(ref result);");
         }
 

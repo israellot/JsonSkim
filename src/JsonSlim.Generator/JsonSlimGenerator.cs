@@ -47,10 +47,18 @@ public sealed partial class JsonSlimGenerator : IIncrementalGenerator
         {
             if (type is IArrayTypeSymbol array)
                 return BindSequence(type, array.ElementType, isArray: true);
-            if (framework.CollectionBase(type) is not { } collection)
-                return BindObject((INamedTypeSymbol)type);
-
             var target = (INamedTypeSymbol)type;
+            Reader reader = framework.CollectionBase(target) is { } collection
+                ? BindCollection(target, collection) : BindObject(target);
+            return reader with
+            {
+                HasOnDeserializing = target.AllInterfaces.Any(i => framework.Matches(i, "IJsonOnDeserializing")),
+                HasOnDeserialized = target.AllInterfaces.Any(i => framework.Matches(i, "IJsonOnDeserialized"))
+            };
+        }
+
+        private Reader BindCollection(INamedTypeSymbol target, INamedTypeSymbol collection)
+        {
             // Collection readers consume entries only. An object contract or a data member
             // on a collection subclass would otherwise silently lose its state.
             for (var t = target; !SymbolEqualityComparer.Default.Equals(t, collection); t = t.BaseType!)
@@ -66,12 +74,12 @@ public sealed partial class JsonSlimGenerator : IIncrementalGenerator
             var ctor = target.InstanceConstructors.FirstOrDefault(c =>
                 c.Parameters.Length == 0 && compilation.IsSymbolAccessibleWithin(c, context));
             if (target.IsAbstract || ctor == null)
-                throw new ContractException(target, Rules.CollectionConstructor, type);
+                throw new ContractException(target, Rules.CollectionConstructor, target);
             if (HasRequiredMembers(target) && !SetsRequiredMembers(ctor))
                 throw new ContractException(target, Rules.RequiredCollectionMember, target);
             return collection.Arity == 1
-                ? BindSequence(type, collection.TypeArguments[0], isArray: false)
-                : new MapReader(TypeName(type), TypeName(collection), BindRead(collection.TypeArguments[1], collection));
+                ? BindSequence(target, collection.TypeArguments[0], isArray: false)
+                : new MapReader(TypeName(target), TypeName(collection), BindRead(collection.TypeArguments[1], collection));
         }
 
         private SequenceReader BindSequence(ITypeSymbol type, ITypeSymbol element, bool isArray) =>
@@ -277,16 +285,28 @@ public sealed partial class JsonSlimGenerator : IIncrementalGenerator
             }
         }
 
+        private void EmitOnDeserializing(Reader reader)
+        {
+            if (reader.HasOnDeserializing) Line($"{PrivateName("InvokeOnDeserializing")}(ref result);");
+        }
+
+        private void EmitOnDeserialized(Reader reader)
+        {
+            if (reader.HasOnDeserialized) Line($"{PrivateName("InvokeOnDeserialized")}(ref result);");
+        }
+
         private void EmitCollection(SequenceReader sequence)
         {
             Line("reader.BeginArray();");
             Line($"var result = new {(sequence.IsArray ? sequence.ListType : sequence.Type)}();");
+            EmitOnDeserializing(sequence);
             Open("if (reader.HasMembers((byte)']'))");
             Open("do");
             Line($"(({sequence.ListType})result).Add({Read(sequence.Element)});");
             Close();
             Line("while (reader.MoreMembers((byte)']'));");
             Close();
+            EmitOnDeserialized(sequence);
             Line(sequence.IsArray ? "return result.ToArray();" : "return result;");
         }
 
@@ -294,6 +314,7 @@ public sealed partial class JsonSlimGenerator : IIncrementalGenerator
         {
             Line("reader.BeginObject();");
             Line($"var result = new {map.Type}();");
+            EmitOnDeserializing(map);
             Open("if (reader.HasMembers((byte)'}'))");
             Open("do");
             Line("string key = reader.ReadDictionaryKey();");
@@ -301,6 +322,7 @@ public sealed partial class JsonSlimGenerator : IIncrementalGenerator
             Close();
             Line("while (reader.MoreMembers((byte)'}'));");
             Close();
+            EmitOnDeserialized(map);
             Line("return result;");
         }
 

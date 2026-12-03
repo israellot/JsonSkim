@@ -10,7 +10,11 @@ public sealed partial class JsonSlimGenerator
     private sealed record ParserPlan(string Name, string Header, PlanList<Root> Roots,
         PlanList<Reader> Readers);
     private sealed record Root(string Type, ReadValue Read);
-    private abstract record Reader(string Type, bool IsReferenceType);
+    private abstract record Reader(string Type, bool IsReferenceType)
+    {
+        public bool HasOnDeserializing { get; init; }
+        public bool HasOnDeserialized { get; init; }
+    }
     private sealed record SequenceReader(string Type, string ListType, bool IsArray, ReadValue Element) : Reader(Type, true);
     private sealed record MapReader(string Type, string DictionaryType, ReadValue Value) : Reader(Type, true);
     private sealed record ObjectReader(string Type, bool IsReferenceType, CodeReference Constructor,
