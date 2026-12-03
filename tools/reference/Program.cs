@@ -1,12 +1,12 @@
 using System.Text.Json;
-using JsonSkimConformance;
+using JsonSlimConformance;
 
 var paths = Directory.GetFiles(args.Single(), "*.json");
-Verify("span", json => JsonSkimParser.Deserialize<ConformanceProbe>(json, maxDepth: 1024));
+Verify("span", json => JsonSlimParser.Deserialize<ConformanceProbe>(json, maxDepth: 1024));
 Verify("short-read stream", json =>
 {
     using var stream = new ShortReadStream(json);
-    return JsonSkimParser.Deserialize<ConformanceProbe>(stream, maxDepth: 1024);
+    return JsonSlimParser.Deserialize<ConformanceProbe>(stream, maxDepth: 1024);
 });
 
 int selected = paths.Where(path => Path.GetFileName(path).StartsWith("y_", StringComparison.Ordinal))

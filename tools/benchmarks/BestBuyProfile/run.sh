@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../../.."
 dest=${1:?Supply a fresh profile output directory}
 mkdir -p "$dest"
 dest=$(cd "$dest" && pwd)
-export JSONSKIM_FIXTURE_DIR="$PWD/artifacts/public-fixtures/input"
+export JSONSLIM_FIXTURE_DIR="$PWD/artifacts/public-fixtures/input"
 { uname -a; lscpu; dotnet --info; grep Cpus_allowed_list /proc/self/status; cat /proc/self/cgroup; } > "$dest/host.txt"
 snapshot() {
     for file in /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpu.stat /sys/fs/cgroup/cpu/cpu.stat /proc/pressure/cpu; do
@@ -22,7 +22,7 @@ run() {
     local dir="$dest/$name"
     mkdir "$dir"
     snapshot > "$dir/host-before.txt"
-    dotnet "$app" --filter '*BestBuyBenchmarks.JsonSkim*FilterAndSort*' '*BestBuyBenchmarks.Utf8Reader*FilterAndSort*' \
+    dotnet "$app" --filter '*BestBuyBenchmarks.JsonSlim*FilterAndSort*' '*BestBuyBenchmarks.Utf8Reader*FilterAndSort*' \
         --iterationTime 150 --warmupCount "$warm" --iterationCount "$iters" --launchCount "$launches" \
         --exporters json --artifacts "$dir" "$@" > "$dir/console.log" 2>&1
     snapshot > "$dir/host-after.txt"

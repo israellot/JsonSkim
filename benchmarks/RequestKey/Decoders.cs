@@ -8,9 +8,9 @@ internal interface IRequestDecoder
     static abstract RequestKey Decode(ReadOnlySpan<byte> json);
 }
 
-internal struct Skim : IRequestDecoder
+internal struct Slim : IRequestDecoder
 {
-    public static RequestKey Decode(ReadOnlySpan<byte> json) => JsonSkimParser.Deserialize<RequestKey>(json);
+    public static RequestKey Decode(ReadOnlySpan<byte> json) => JsonSlimParser.Deserialize<RequestKey>(json);
 }
 
 internal struct Framework : IRequestDecoder

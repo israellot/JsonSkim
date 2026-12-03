@@ -1,7 +1,7 @@
 <Project>
   <!-- Record the native compiler inputs. NuGet alone supplies the MibcFile item. -->
-  <Target Name="CaptureJsonSkimPgoStudyInputs" AfterTargets="IlcCompile"
-          Condition="'$(PublishAot)' == 'true' and '$(JsonSkimStudyOutput)' != ''">
-    <Copy SourceFiles="@(ManagedBinary->'%(IlcRspFile)')" DestinationFolder="$(JsonSkimStudyOutput)" />
+  <Target Name="CaptureJsonSlimPgoStudyInputs" AfterTargets="IlcCompile"
+          Condition="'$(PublishAot)' == 'true' and '$(JsonSlimStudyOutput)' != ''">
+    <Copy SourceFiles="@(ManagedBinary->'%(IlcRspFile)')" DestinationFolder="$(JsonSlimStudyOutput)" />
   </Target>
 </Project>

@@ -28,7 +28,7 @@ public class DataContractBenchmarks
         public readonly int Status => status;
     }
 
-    [Benchmark(Baseline = true)] public int JsonPropertyName() => JsonSkimParser.Deserialize<Plain>(Json).Status;
-    [Benchmark] public int PublicDataMember() => JsonSkimParser.Deserialize<PublicMember>(Json).Status;
-    [Benchmark] public int PrivateDataMember() => JsonSkimParser.Deserialize<PrivateMember>(Json).Status;
+    [Benchmark(Baseline = true)] public int JsonPropertyName() => JsonSlimParser.Deserialize<Plain>(Json).Status;
+    [Benchmark] public int PublicDataMember() => JsonSlimParser.Deserialize<PublicMember>(Json).Status;
+    [Benchmark] public int PrivateDataMember() => JsonSlimParser.Deserialize<PrivateMember>(Json).Status;
 }

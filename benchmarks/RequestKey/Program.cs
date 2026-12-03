@@ -40,20 +40,20 @@ namespace RequestKeyStudy
         public void Setup()
         {
             corpus = new RequestCorpus();
-            Verify<Skim>();
+            Verify<Slim>();
             Verify<HandWritten>();
             Verify<Framework>();
             Verify<CheckedUnicode<HandWritten>>();
             Verify<CheckedUnicode<Framework>>();
-            VerifyUnicode<Skim>();
+            VerifyUnicode<Slim>();
             VerifyUnicode<CheckedUnicode<HandWritten>>();
             VerifyUnicode<CheckedUnicode<Framework>>();
             // Warm the exact loop before measuring managed bytes across the entire batch.
-            Run<Skim>();
+            Run<Slim>();
             long before = GC.GetAllocatedBytesForCurrentThread();
-            Run<Skim>();
+            Run<Slim>();
             long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-            if (bytes != 0) throw new InvalidOperationException($"JsonSkim allocated {bytes} bytes on the warmed batch.");
+            if (bytes != 0) throw new InvalidOperationException($"JsonSlim allocated {bytes} bytes on the warmed batch.");
         }
 
         private void Verify<T>() where T : struct, IRequestDecoder
@@ -117,7 +117,7 @@ namespace RequestKeyStudy
             return count;
         }
 
-        [Benchmark] public long JsonSkim() => Run<Skim>();
+        [Benchmark] public long JsonSlim() => Run<Slim>();
         [Benchmark(Baseline = true)] public long SystemTextJson() => Run<Framework>();
         [Benchmark] public long Utf8Reader() => Run<HandWritten>();
         [Benchmark] public long SystemTextJsonChecked() => Run<CheckedUnicode<Framework>>();

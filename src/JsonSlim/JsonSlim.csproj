@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <EmbedAllSources>true</EmbedAllSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Version>1.0.0</Version>
+    <Authors>IsraelLot</Authors>
+    <Description>JsonSlim is a C# source generator for selective JSON deserialization on .NET. Read fields from UTF-8 bytes, strings, or synchronous streams into typed models with Native AOT support.</Description>
+    <PackageTags>json;deserialization;source-generator;dotnet;csharp;utf8;native-aot</PackageTags>
+    <PackageProjectUrl>https://github.com/israellot/JsonSlim</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/israellot/JsonSlim</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageIcon>jsonslim-logo.png</PackageIcon>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="3.3.4" PrivateAssets="all" />
+    <ProjectReference Include="../JsonSlim.Generator/JsonSlim.Generator.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="../JsonSlim.Generator/bin/$(Configuration)/netstandard2.0/JsonSlim.Generator.dll" Pack="true" PackagePath="analyzers/dotnet/cs/" Visible="false" />
+    <None Include="../../LICENSE;../../THIRD-PARTY-NOTICES" Pack="true" PackagePath="/" />
+    <None Update="jsonslim-logo.png" Pack="true" PackagePath="/" />
+    <None Update="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(JsonSlimPackageProfile)' != ''">
+    <None Include="$(JsonSlimPackageProfile)" Pack="true" PackagePath="buildTransitive/net10.0/JsonSlim.mibc" />
+    <None Update="buildTransitive/JsonSlim.targets" Pack="true" PackagePath="buildTransitive/net10.0/JsonSlim.targets" />
+  </ItemGroup>
+</Project>

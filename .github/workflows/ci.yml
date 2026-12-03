@@ -18,26 +18,26 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
-      - run: dotnet restore JsonSkim.slnx --locked-mode -warnaserror
-      - run: dotnet build JsonSkim.slnx -c Release --no-restore -warnaserror
+      - run: dotnet restore JsonSlim.slnx --locked-mode -warnaserror
+      - run: dotnet build JsonSlim.slnx -c Release --no-restore -warnaserror
       - name: Run unit tests
-        run: dotnet test tests/JsonSkim.Tests -c Release --no-build
+        run: dotnet test tests/JsonSlim.Tests -c Release --no-build
       - name: Run unit tests with hardware intrinsics disabled
         env:
           DOTNET_EnableHWIntrinsic: '0'
-        run: dotnet test tests/JsonSkim.Tests -c Release --no-build
-      - name: Verify JsonSkim allocation gates
+        run: dotnet test tests/JsonSlim.Tests -c Release --no-build
+      - name: Verify JsonSlim allocation gates
         if: runner.os == 'Linux'
         run: dotnet run -c Release --no-build --project benchmarks/RequestKey -- --verify
       - name: Test the packed Native AOT consumer
         shell: bash
-        run: bash tools/test-jsonskim-package.sh --native-aot
+        run: bash tools/test-jsonslim-package.sh --native-aot
       - name: Cache conformance fixtures
         if: runner.os != 'Windows'
         uses: actions/cache@v5
         with:
           path: artifacts/reference/deps/simdjson-data.tar.gz
-          key: jsonskim-conformance-${{ hashFiles('tools/reference/verify.py') }}
-      - name: Verify JsonSkim conformance
+          key: jsonslim-conformance-${{ hashFiles('tools/reference/verify.py') }}
+      - name: Verify JsonSlim conformance
         if: runner.os != 'Windows'
         run: python3 tools/reference/verify.py

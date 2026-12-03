@@ -10,7 +10,7 @@ mkdir -p "$(dirname "$dest")"
 mkdir "$dest"
 dest=$(cd -P "$dest" && pwd)
 dotnet --info > "$dest/training-toolchain.txt"
-export JSONSKIM_FIXTURE_DIR="${JSONSKIM_FIXTURE_DIR:-$PWD/artifacts/public-fixtures/input}"
+export JSONSLIM_FIXTURE_DIR="${JSONSLIM_FIXTURE_DIR:-$PWD/artifacts/public-fixtures/input}"
 dotnet run -c Release --project benchmarks/PublicFixtures -- --prepare
 trainer=tools/benchmarks/LibraryPgo
 dotnet build -c Release "$trainer/Trainer.csproj"
@@ -19,9 +19,9 @@ env DOTNET_TieredPGO=1 DOTNET_TC_QuickJitForLoops=1 DOTNET_TC_CallCountThreshold
     DOTNET_EventPipeOutputPath="$dest/training.nettrace" \
     dotnet "$trainer/bin/Release/net10.0/Trainer.dll" "$mix"
 dotnet "$pgo" create-mibc -t "$dest/training.nettrace" -o "$dest/full.mibc"
-dotnet "$pgo" merge -i "$dest/full.mibc" --include-reference JsonSkim --compressed -o "$dest/JsonSkim.mibc"
-dotnet "$pgo" dump -i "$dest/JsonSkim.mibc" -o "$dest/methods.json"
-jq -e '(.Methods|length>0) and all(.Methods[];.Method|startswith("[JsonSkim]"))
+dotnet "$pgo" merge -i "$dest/full.mibc" --include-reference JsonSlim --compressed -o "$dest/JsonSlim.mibc"
+dotnet "$pgo" dump -i "$dest/JsonSlim.mibc" -o "$dest/methods.json"
+jq -e '(.Methods|length>0) and all(.Methods[];.Method|startswith("[JsonSlim]"))
     and any(.Methods[];.InstrumentationData|length>0)' "$dest/methods.json" >/dev/null
-dotnet "$trainer/bin/Release/net10.0/Trainer.dll" --check-references "$dest/JsonSkim.mibc"
-shasum -a 256 "$dest/JsonSkim.mibc"
+dotnet "$trainer/bin/Release/net10.0/Trainer.dll" --check-references "$dest/JsonSlim.mibc"
+shasum -a 256 "$dest/JsonSlim.mibc"

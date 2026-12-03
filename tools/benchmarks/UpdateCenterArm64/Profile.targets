@@ -1,8 +1,8 @@
 <Project>
-  <ItemGroup Condition="'$(JSONSKIM_STUDY_MIBC)' != '' and '$(PublishAot)' == 'true'">
-    <MibcFile Include="$(JSONSKIM_STUDY_MIBC)" />
+  <ItemGroup Condition="'$(JSONSLIM_STUDY_MIBC)' != '' and '$(PublishAot)' == 'true'">
+    <MibcFile Include="$(JSONSLIM_STUDY_MIBC)" />
   </ItemGroup>
-  <Target Name="SaveCatalogProfileResponse" AfterTargets="IlcCompile" Condition="'$(JSONSKIM_STUDY_MIBC)' != '' and '$(PublishAot)' == 'true'">
-    <Copy SourceFiles="@(ManagedBinary->'%(IlcRspFile)')" DestinationFolder="$(JSONSKIM_STUDY_OUT)" />
+  <Target Name="SaveCatalogProfileResponse" AfterTargets="IlcCompile" Condition="'$(JSONSLIM_STUDY_MIBC)' != '' and '$(PublishAot)' == 'true'">
+    <Copy SourceFiles="@(ManagedBinary->'%(IlcRspFile)')" DestinationFolder="$(JSONSLIM_STUDY_OUT)" />
   </Target>
 </Project>

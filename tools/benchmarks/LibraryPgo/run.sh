@@ -18,9 +18,9 @@ pkg="$work/feed/$(basename "$package")"
 version=$(unzip -p "$pkg" '*.nuspec' | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p')
 test -n "$version"
 shasum -a 256 "$pkg" > "$dest/package.sha256"
-unzip -p "$pkg" buildTransitive/net10.0/JsonSkim.mibc | shasum -a 256 > "$dest/profile.sha256"
+unzip -p "$pkg" buildTransitive/net10.0/JsonSlim.mibc | shasum -a 256 > "$dest/profile.sha256"
 export NUGET_PACKAGES="$work/cache"
-export JSONSKIM_FIXTURE_DIR="${JSONSKIM_FIXTURE_DIR:-$root/artifacts/public-fixtures/input}"
+export JSONSLIM_FIXTURE_DIR="${JSONSLIM_FIXTURE_DIR:-$root/artifacts/public-fixtures/input}"
 cp "$root/Directory.Build.props" "$work/"
 printf '{"sdk":{"version":"%s","rollForward":"disable"}}\n' "$sdk" > "$work/global.json"
 cat > "$work/NuGet.Config" <<'XML'
@@ -31,7 +31,7 @@ cat > "$work/NuGet.Config" <<'XML'
     <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
   <packageSourceMapping>
-    <packageSource key="experiment"><package pattern="JsonSkim" /></packageSource>
+    <packageSource key="experiment"><package pattern="JsonSlim" /></packageSource>
     <packageSource key="nuget.org"><package pattern="*" /></packageSource>
   </packageSourceMapping>
 </configuration>
@@ -42,10 +42,10 @@ for suite in PublicFixtures RequestKey; do
     # Preserve the fixture's own metadata, model code and BDN version. Replace both
     # project references with one package reference (the package supplies the generator).
     awk -v ver="$version" '
-        /<ProjectReference Include=".*\/JsonSkim\/JsonSkim.csproj"/ {
-            print "    <PackageReference Include=\"JsonSkim\" Version=\"[" ver "]\" />"; next
+        /<ProjectReference Include=".*\/JsonSlim\/JsonSlim.csproj"/ {
+            print "    <PackageReference Include=\"JsonSlim\" Version=\"[" ver "]\" />"; next
         }
-        /<ProjectReference Include=".*\/JsonSkim[.]Generator[.]csproj"/ { next }
+        /<ProjectReference Include=".*\/JsonSlim[.]Generator[.]csproj"/ { next }
         {print}
     ' "$root/benchmarks/$suite/$suite.csproj" > "$work/benchmarks/$suite/$suite.csproj"
 done
@@ -54,10 +54,10 @@ test "$(dotnet --version)" = "$sdk"
 dotnet --info > "$dest/toolchain.txt"
 dotnet run -c Release --project benchmarks/PublicFixtures -- --prepare
 for suite in PublicFixtures RequestKey; do dotnet run -c Release --project "benchmarks/$suite" -- --verify; done
-cache="$NUGET_PACKAGES/jsonskim/$version"
-cmp "$pkg" "$cache/jsonskim.$version.nupkg"
-profile="$cache/buildTransitive/net10.0/JsonSkim.mibc"
-unzip -p "$pkg" buildTransitive/net10.0/JsonSkim.mibc | cmp - "$profile"
+cache="$NUGET_PACKAGES/jsonslim/$version"
+cmp "$pkg" "$cache/jsonslim.$version.nupkg"
+profile="$cache/buildTransitive/net10.0/JsonSlim.mibc"
+unzip -p "$pkg" buildTransitive/net10.0/JsonSlim.mibc | cmp - "$profile"
 case "$(uname -m)" in
     arm64|aarch64) arch=Arm64; order=(off on on off) ;;
     x86_64) arch=X64; order=(on off off on) ;;
@@ -65,15 +65,15 @@ case "$(uname -m)" in
 esac
 for i in 0 1 2 3; do
     mode=${order[$i]}
-    unset JsonSkimUsePgoProfile
-    if [[ $mode == off ]]; then export JsonSkimUsePgoProfile=false; fi
+    unset JsonSlimUsePgoProfile
+    if [[ $mode == off ]]; then export JsonSlimUsePgoProfile=false; fi
     for suite in PublicFixtures RequestKey; do
         dir="$dest/$((i+1))-$mode/$suite"
         mkdir -p "$dir"
         export CustomAfterMicrosoftCommonTargets="$root/tools/benchmarks/LibraryPgo/Capture.targets"
-        export JsonSkimStudyOutput="$dir"
+        export JsonSlimStudyOutput="$dir"
         dotnet run --no-build -c Release --project "benchmarks/$suite" -- \
-            --filter '*.JsonSkim*' --runtimes nativeaot10.0 --ilCompilerVersion "$compiler" --buildTimeout 600 \
+            --filter '*.JsonSlim*' --runtimes nativeaot10.0 --ilCompilerVersion "$compiler" --buildTimeout 600 \
             --invocationCount 1024 --launchCount 3 --warmupCount 12 --iterationCount 8 \
             --exporters json --artifacts "$dir" > "$dir/console.log" 2>&1
         rsp=("$dir"/*.rsp)
@@ -89,7 +89,7 @@ for i in 0 1 2 3; do
             [.Measurements[] | select(.IterationMode=="Workload" and .IterationStage==$s)] | group_by(.LaunchIndex)
             | length==3 and all(.[]; length==$n and all(.[]; .Operations==1024));
           all(.[]; .HostEnvironmentInfo.Architecture==$arch) and
-          ([.[].Benchmarks[]] | length==$n and all(.[]; .Method=="JsonSkim" and .Statistics.Median>0 and stage("Warmup";12) and stage("Actual";8)))
+          ([.[].Benchmarks[]] | length==$n and all(.[]; .Method=="JsonSlim" and .Statistics.Median>0 and stage("Warmup";12) and stage("Actual";8)))
         ' "$dir"/results/*full-compressed.json >/dev/null
         echo "$arch round $((i+1)) $mode $suite: $expected cases verified"
     done

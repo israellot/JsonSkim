@@ -1,16 +1,16 @@
-# JsonSkim
+# JsonSlim
 
-[![NuGet version](https://img.shields.io/nuget/v/JsonSkim)](https://www.nuget.org/packages/JsonSkim)
-[![NuGet downloads](https://img.shields.io/nuget/dt/JsonSkim)](https://www.nuget.org/packages/JsonSkim)
-[![CI status](https://github.com/israellot/JsonSkim/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/israellot/JsonSkim/actions/workflows/ci.yml?query=branch%3Amain)
-[![Coverage](https://github.com/israellot/JsonSkim/actions/workflows/coverage.yml/badge.svg?branch=main)](https://github.com/israellot/JsonSkim/actions/workflows/coverage.yml)
+[![NuGet version](https://img.shields.io/nuget/v/JsonSlim)](https://www.nuget.org/packages/JsonSlim)
+[![NuGet downloads](https://img.shields.io/nuget/dt/JsonSlim)](https://www.nuget.org/packages/JsonSlim)
+[![CI status](https://github.com/israellot/JsonSlim/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/israellot/JsonSlim/actions/workflows/ci.yml?query=branch%3Amain)
+[![Coverage](https://github.com/israellot/JsonSlim/actions/workflows/coverage.yml/badge.svg?branch=main)](https://github.com/israellot/JsonSlim/actions/workflows/coverage.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 **One purpose. Maximum performance.**
 
-JsonSkim does one thing. It deserializes JSON into C# objects. For known, trusted data shapes, it generates a parser at compile time that reads the fields in your model and validates everything it skips. With UTF-8 input and an unmanaged result type, that can take **zero managed heap allocations**.
+JsonSlim does one thing. It deserializes JSON into C# objects. For known, trusted data shapes, it generates a parser at compile time that reads the fields in your model and validates everything it skips. With UTF-8 input and an unmanaged result type, that can take **zero managed heap allocations**.
 
-Use JsonSkim alongside System.Text.Json or Newtonsoft.Json on performance-critical paths such as a catalog import or an event consumer. Keep your general-purpose JSON library for serialization, document editing, dynamic models, custom converters, and runtime polymorphism.
+Use JsonSlim alongside System.Text.Json or Newtonsoft.Json on performance-critical paths such as a catalog import or an event consumer. Keep your general-purpose JSON library for serialization, document editing, dynamic models, custom converters, and runtime polymorphism.
 
 ## Performance
 
@@ -18,7 +18,7 @@ Use JsonSkim alongside System.Text.Json or Newtonsoft.Json on performance-critic
 - **0 bytes allocated per batch** in the warmed JIT runs of the Best Buy decode benchmark. Each batch reads 78 products into a reused array of value types.
 - **Full JSON validation** during deserialization, including structure, string escapes, and Unicode in ignored values.
 
-Each cell shows the System.Text.Json median time divided by the JsonSkim median for the same input and host. Higher is better.
+Each cell shows the System.Text.Json median time divided by the JsonSlim median for the same input and host. Higher is better.
 
 | Workload | JIT · M3 Max | JIT · Xeon 6975P-C | Native AOT · M3 Max | Native AOT · EPYC 7763 |
 | --- | ---: | ---: | ---: | ---: |
@@ -33,7 +33,7 @@ Each cell shows the System.Text.Json median time divided by the JsonSkim median 
 
 Median time per complete document or batch on an Apple M3 Max with warmed JIT (.NET 10.0.3). Lower is better.
 
-| Decode workload | JsonSkim | Source-generated System.Text.Json | Hand-written `Utf8JsonReader` |
+| Decode workload | JsonSlim | Source-generated System.Text.Json | Hand-written `Utf8JsonReader` |
 | --- | ---: | ---: | ---: |
 | Best Buy | 160.8 µs | 850.9 µs | 321.6 µs |
 | GitHub events | 23.4 µs | 68.8 µs | 62.9 µs |
@@ -46,12 +46,12 @@ BenchmarkDotNet timed in-memory decoding across three process launches. Each imp
 
 ## Getting started
 
-Create a .NET 10 console app and install the package, which includes the source generator.
+Create a .NET 10 console app and install the package, which includes the source generator. Existing users can follow the [migration guide from JsonSkim](src/JsonSlim/README.md#migrating-from-jsonskim).
 
 ```sh
 dotnet new console -n Catalog -f net10.0
 cd Catalog
-dotnet add package JsonSkim
+dotnet add package JsonSlim
 ```
 
 Replace `Program.cs` with this example and run `dotnet run`.
@@ -60,7 +60,7 @@ Replace `Program.cs` with this example and run `dotnet run`.
 using Catalog;
 
 var json = """{"Sku":4512,"SalePrice":12.99,"reviews":[{"stars":5}]}"""u8;
-var product = JsonSkimParser.Deserialize<Product>(json);
+var product = JsonSlimParser.Deserialize<Product>(json);
 Console.WriteLine(product.Sku); // 4512
 
 internal readonly record struct Product(int Sku, decimal SalePrice);
@@ -76,7 +76,7 @@ For a service that records request status and latency, both values fit in a stru
 using Catalog;
 
 var json = """{"Status":200,"ElapsedUs":145,"tags":["api","checkout"]}"""u8;
-var request = JsonSkimParser.Deserialize<RequestKey>(json);
+var request = JsonSlimParser.Deserialize<RequestKey>(json);
 Console.WriteLine(request.ElapsedUs); // 145
 
 internal readonly record struct RequestKey(int Status, long ElapsedUs);
@@ -88,23 +88,23 @@ The UTF-8 literal supplies the input bytes directly. The parser returns two numb
 
 | To read | Call |
 | --- | --- |
-| One value from BOM-free UTF-8 bytes | `JsonSkimParser.Deserialize<Product>(utf8Bytes)` |
-| One value from a C# string or character span | `JsonSkimParser.Deserialize<Product>(jsonText)` |
-| A whole array from a UTF-8 stream | `JsonSkimParser.Deserialize<Product[]>(stream)` |
-| One element at a time from a streamed array | `JsonSkimParser.EnumerateArray<Product>(stream)` |
+| One value from BOM-free UTF-8 bytes | `JsonSlimParser.Deserialize<Product>(utf8Bytes)` |
+| One value from a C# string or character span | `JsonSlimParser.Deserialize<Product>(jsonText)` |
+| A whole array from a UTF-8 stream | `JsonSlimParser.Deserialize<Product[]>(stream)` |
+| One element at a time from a streamed array | `JsonSlimParser.EnumerateArray<Product>(stream)` |
 
 Pass UTF-8 bytes when you already have them. Text input is transcoded to UTF-8. For a large top-level array, you can filter as you read and keep only the matching products.
 
 ```csharp
 using var stream = File.OpenRead("products.json");
-foreach (var product in JsonSkimParser.EnumerateArray<Product>(stream))
+foreach (var product in JsonSlimParser.EnumerateArray<Product>(stream))
 {
     if (product.SalePrice < 15m)
         Console.WriteLine(product.Sku);
 }
 ```
 
-Stream reads are synchronous, support non-seekable streams, and leave the stream open. Each yielded value owns its data. Finishing enumeration validates the closing bracket and trailing input. Breaking early leaves the suffix unchecked, and read-ahead can move the stream past the last yielded item. [Runnable consumer sample](samples/JsonSkimConsumer/Program.cs)
+Stream reads are synchronous, support non-seekable streams, and leave the stream open. Each yielded value owns its data. Finishing enumeration validates the closing bracket and trailing input. Breaking early leaves the suffix unchecked, and read-ahead can move the stream past the last yielded item. [Runnable consumer sample](samples/JsonSlimConsumer/Program.cs)
 
 ## Models and mapping
 
@@ -128,12 +128,12 @@ internal readonly record struct CatalogEntry(
 Use `[JsonIgnore]`, `[JsonInclude]`, `[JsonRequired]`, and `[JsonConstructor]` to control member and constructor binding. Existing models can also use `[DataContract]` and `[DataMember]`. Concrete parser calls discover their target types and nested members automatically. For an open generic caller, register each concrete root explicitly if the generator cannot discover it elsewhere in the project.
 
 ```csharp
-using JsonSkim;
+using JsonSlim;
 
-[assembly: JsonSkimSerializable(typeof(CatalogEntry))]
+[assembly: JsonSlimSerializable(typeof(CatalogEntry))]
 ```
 
-Malformed JSON, a missing required member, or an incompatible selected value throws `JsonException`. The default nesting limit is 64. Unsupported model shapes produce generator diagnostics. The model guide covers constructor selection, required members, null handling, and parser naming. [API and model guide](src/JsonSkim/README.md) · [DataContract example](src/JsonSkim/README.md#datacontract-attributes)
+Malformed JSON, a missing required member, or an incompatible selected value throws `JsonException`. The default nesting limit is 64. Unsupported model shapes produce generator diagnostics. The model guide covers constructor selection, required members, null handling, and parser naming. [API and model guide](src/JsonSlim/README.md) · [DataContract example](src/JsonSlim/README.md#datacontract-attributes)
 
 ## Reproduce the benchmarks
 
@@ -148,8 +148,8 @@ The runner downloads pinned fixtures, verifies their SHA-256 hashes, checks deco
 
 ## Contributing
 
-For performance changes, include a reproducible measurement of the affected workload. The contribution guide covers building, testing, and submitting changes. [Contributing guide](CONTRIBUTING.md) · [Report an issue](https://github.com/israellot/JsonSkim/issues)
+For performance changes, include a reproducible measurement of the affected workload. The contribution guide covers building, testing, and submitting changes. [Contributing guide](CONTRIBUTING.md) · [Report an issue](https://github.com/israellot/JsonSlim/issues)
 
 ## License
 
-JsonSkim uses the [MIT license](LICENSE).
+JsonSlim uses the [MIT license](LICENSE).
