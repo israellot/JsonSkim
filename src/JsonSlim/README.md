@@ -121,7 +121,7 @@ The NuGet package includes the generator. For development via project references
 
 The .NET 10.0.3 optimized JIT produced identical instruction sequences for the generic and direct calls across 128 roots (64 structs and 64 sealed classes) on native Apple ARM64 and the x64 runtime under Rosetta. The comparison covers all four entry points and uses closed type arguments at each call site. The check compares assembly, so it measures dispatch removal independently of stream I/O or transcoding time.
 
-Run `python3 tools/benchmarks/verify_generic_dispatch.py` from the repository. To inspect a second architecture, set `JSONSLIM_JIT_HOST` to that runtime's `dotnet` executable. The [verification script](https://github.com/israellot/JsonSkim/blob/f9357ba0a1a3ea9ff0090d37a369dc08ba2eb1c1/tools/benchmarks/verify_generic_dispatch.py) generates the consumer and direct controls, runs both, and compares the disassembly for each pair.
+Run `python3 tools/benchmarks/verify_generic_dispatch.py` from the repository. To inspect a second architecture, set `JSONSLIM_JIT_HOST` to that runtime's `dotnet` executable. The [verification script](https://github.com/israellot/JsonSlim/blob/f9357ba0a1a3ea9ff0090d37a369dc08ba2eb1c1/tools/benchmarks/verify_generic_dispatch.py) generates the consumer and direct controls, runs both, and compares the disassembly for each pair.
 
 ## Package-provided Native AOT profiles
 

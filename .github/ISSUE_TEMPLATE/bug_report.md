@@ -3,7 +3,7 @@ name: Bug report
 about: Report unexpected parser, source generator, or package behavior.
 ---
 
-For a suspected vulnerability, use the private contact in [the security policy](https://github.com/israellot/JsonSkim/security/policy).
+For a suspected vulnerability, use the private contact in [the security policy](https://github.com/israellot/JsonSlim/security/policy).
 
 ### Expected and observed behavior
 

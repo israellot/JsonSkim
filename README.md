@@ -2,8 +2,8 @@
 
 [![NuGet version](https://img.shields.io/nuget/v/JsonSlim)](https://www.nuget.org/packages/JsonSlim)
 [![NuGet downloads](https://img.shields.io/nuget/dt/JsonSlim)](https://www.nuget.org/packages/JsonSlim)
-[![CI status](https://github.com/israellot/JsonSkim/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/israellot/JsonSkim/actions/workflows/ci.yml?query=branch%3Amain)
-[![Coverage](https://github.com/israellot/JsonSkim/actions/workflows/coverage.yml/badge.svg?branch=main)](https://github.com/israellot/JsonSkim/actions/workflows/coverage.yml)
+[![CI status](https://github.com/israellot/JsonSlim/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/israellot/JsonSlim/actions/workflows/ci.yml?query=branch%3Amain)
+[![Coverage](https://github.com/israellot/JsonSlim/actions/workflows/coverage.yml/badge.svg?branch=main)](https://github.com/israellot/JsonSlim/actions/workflows/coverage.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 **One purpose. Maximum performance.**
@@ -148,7 +148,7 @@ The runner downloads pinned fixtures, verifies their SHA-256 hashes, checks deco
 
 ## Contributing
 
-For performance changes, include a reproducible measurement of the affected workload. The contribution guide covers building, testing, and submitting changes. [Contributing guide](CONTRIBUTING.md) · [Report an issue](https://github.com/israellot/JsonSkim/issues)
+For performance changes, include a reproducible measurement of the affected workload. The contribution guide covers building, testing, and submitting changes. [Contributing guide](CONTRIBUTING.md) · [Report an issue](https://github.com/israellot/JsonSlim/issues)
 
 ## License
 
