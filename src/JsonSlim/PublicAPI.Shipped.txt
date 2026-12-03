@@ -1,1 +1,69 @@
 #nullable enable
+JsonSlim.JsonSlimInput
+JsonSlim.JsonSlimInput.Bytes.get -> System.ReadOnlySpan<byte>
+JsonSlim.JsonSlimInput.Dispose() -> void
+JsonSlim.JsonSlimInput.JsonSlimInput() -> void
+JsonSlim.JsonSlimInput.JsonSlimInput(System.ReadOnlySpan<char> json, System.Span<byte> scratch) -> void
+JsonSlim.JsonSlimParserNameAttribute
+JsonSlim.JsonSlimParserNameAttribute.JsonSlimParserNameAttribute(string! name) -> void
+JsonSlim.JsonSlimParserNameAttribute.Name.get -> string!
+JsonSlim.JsonSlimReader
+JsonSlim.JsonSlimReader.BeginArray() -> void
+JsonSlim.JsonSlimReader.BeginObject() -> void
+JsonSlim.JsonSlimReader.Complete() -> void
+JsonSlim.JsonSlimReader.HasMembers(byte closing) -> bool
+JsonSlim.JsonSlimReader.JsonSlimReader() -> void
+JsonSlim.JsonSlimReader.JsonSlimReader(System.ReadOnlySpan<byte> utf8, int maxDepth = 64) -> void
+JsonSlim.JsonSlimReader.MoreMembers(byte closing) -> bool
+JsonSlim.JsonSlimReader.ReadBoolean() -> bool
+JsonSlim.JsonSlimReader.ReadByte() -> byte
+JsonSlim.JsonSlimReader.ReadByteArray() -> byte[]!
+JsonSlim.JsonSlimReader.ReadChar() -> char
+JsonSlim.JsonSlimReader.ReadDateOnly() -> System.DateOnly
+JsonSlim.JsonSlimReader.ReadDateTime() -> System.DateTime
+JsonSlim.JsonSlimReader.ReadDateTimeOffset() -> System.DateTimeOffset
+JsonSlim.JsonSlimReader.ReadDecimal() -> decimal
+JsonSlim.JsonSlimReader.ReadDictionaryKey() -> string!
+JsonSlim.JsonSlimReader.ReadDouble() -> double
+JsonSlim.JsonSlimReader.ReadEnumNumber<TEnum, TInteger>() -> TInteger
+JsonSlim.JsonSlimReader.ReadGuid() -> System.Guid
+JsonSlim.JsonSlimReader.ReadHalf() -> System.Half
+JsonSlim.JsonSlimReader.ReadInt128() -> System.Int128
+JsonSlim.JsonSlimReader.ReadInt16() -> short
+JsonSlim.JsonSlimReader.ReadInt32() -> int
+JsonSlim.JsonSlimReader.ReadInt64() -> long
+JsonSlim.JsonSlimReader.ReadPropertyName(out bool escaped) -> System.ReadOnlySpan<byte>
+JsonSlim.JsonSlimReader.ReadSByte() -> sbyte
+JsonSlim.JsonSlimReader.ReadSingle() -> float
+JsonSlim.JsonSlimReader.ReadString() -> string!
+JsonSlim.JsonSlimReader.ReadTimeOnly() -> System.TimeOnly
+JsonSlim.JsonSlimReader.ReadTimeSpan() -> System.TimeSpan
+JsonSlim.JsonSlimReader.ReadUInt128() -> System.UInt128
+JsonSlim.JsonSlimReader.ReadUInt16() -> ushort
+JsonSlim.JsonSlimReader.ReadUInt32() -> uint
+JsonSlim.JsonSlimReader.ReadUInt64() -> ulong
+JsonSlim.JsonSlimReader.SkipValue() -> void
+JsonSlim.JsonSlimReader.ThrowMissingProperty(string! name) -> void
+JsonSlim.JsonSlimReader.TryReadNull() -> bool
+JsonSlim.JsonSlimSerializableAttribute
+JsonSlim.JsonSlimSerializableAttribute.JsonSlimSerializableAttribute() -> void
+JsonSlim.JsonSlimSerializableAttribute.JsonSlimSerializableAttribute(System.Type! type) -> void
+JsonSlim.JsonSlimSerializableAttribute.Type.get -> System.Type?
+JsonSlim.JsonSlimStreamReader
+JsonSlim.JsonSlimStreamReader.BeginArray() -> void
+JsonSlim.JsonSlimStreamReader.BeginArrayEnumeration() -> void
+JsonSlim.JsonSlimStreamReader.BeginObject() -> void
+JsonSlim.JsonSlimStreamReader.Complete() -> void
+JsonSlim.JsonSlimStreamReader.HasMembers(byte closing) -> bool
+JsonSlim.JsonSlimStreamReader.JsonSlimStreamReader(System.IO.Stream! source, int maxDepth) -> void
+JsonSlim.JsonSlimStreamReader.MoreMembers(byte closing) -> bool
+JsonSlim.JsonSlimStreamReader.ReadDictionaryKey() -> string!
+JsonSlim.JsonSlimStreamReader.ReadPropertyName(int maxRawLength, out bool escaped) -> System.ReadOnlySpan<byte>
+JsonSlim.JsonSlimStreamReader.ReadScalar() -> JsonSlim.JsonSlimReader
+JsonSlim.JsonSlimStreamReader.SkipValue() -> void
+JsonSlim.JsonSlimStreamReader.ThrowMissingProperty(string! name) -> void
+JsonSlim.JsonSlimStreamReader.TryReadNull() -> bool
+const JsonSlim.JsonSlimReader.DefaultMaxDepth = 64 -> int
+static JsonSlim.JsonSlimInput.Decode<T>(System.ReadOnlySpan<char> json, int maxDepth, System.Func<System.ReadOnlySpan<byte>, int, T>! decode) -> T
+static JsonSlim.JsonSlimReader.Create(System.ReadOnlySpan<byte> utf8, int maxDepth, bool useUtf16Offsets) -> JsonSlim.JsonSlimReader
+static JsonSlim.JsonSlimReader.NameEquals(System.ReadOnlySpan<byte> rawName, System.ReadOnlySpan<byte> expectedUtf8) -> bool

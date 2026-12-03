@@ -7,6 +7,6 @@
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="JsonSlim" Version="[1.0.0]" />
+    <PackageReference Include="JsonSlim" Version="[0.1.0]" />
   </ItemGroup>
 </Project>
